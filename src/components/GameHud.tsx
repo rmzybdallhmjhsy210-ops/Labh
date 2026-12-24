@@ -87,6 +87,24 @@ export const GameHud: React.FC<GameHudProps> = ({
   }, [hud.hp, ghostHp, safeMaxHp]);
   const ghostHpPct = Math.max(0, Math.min(100, (ghostHp / safeMaxHp) * 100));
 
+  // Full-maze overview map toggle (Tab key or tap corner minimap)
+  const [fullMapOpen, setFullMapOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'Tab' && !editMode) {
+        e.preventDefault();
+        setFullMapOpen((v) => !v);
+      } else if (e.code === 'Escape' && fullMapOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        setFullMapOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [editMode, fullMapOpen]);
+
   // Show touch controls on coarse pointer / small screens
   const [isTouch, setIsTouch] = useState(false);
   useEffect(() => {
@@ -219,7 +237,7 @@ export const GameHud: React.FC<GameHudProps> = ({
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none overflow-hidden select-none">
-      {/* Optic Scope Reticle Overlay + Thermal / Night Vision + Rangefinder + Target Lock */}
+      {/* Wide-Map Tactical Zoom Frame (keeps full maze panorama completely visible!) */}
       {zoomed && (
         <div
           data-testid="scope-overlay"
@@ -227,75 +245,23 @@ export const GameHud: React.FC<GameHudProps> = ({
           style={{
             background:
               hud.opticMode === 'thermal'
-                ? 'radial-gradient(circle at center, rgba(16,42,88,0.18) 28%, rgba(8,14,34,0.82) 56%, rgba(4,8,20,0.94) 100%)'
+                ? 'radial-gradient(circle at center, rgba(16,42,88,0.10) 40%, rgba(8,14,34,0.42) 100%)'
                 : hud.opticMode === 'night'
-                  ? 'radial-gradient(circle at center, rgba(20,95,48,0.16) 28%, rgba(4,24,10,0.82) 56%, rgba(2,12,6,0.94) 100%)'
-                  : hud.scopeStyle === 'sniper50' || hud.scopeStyle === 'rail'
-                    ? 'radial-gradient(circle at center, rgba(0,0,0,0) 26%, rgba(8,10,12,0.74) 54%, rgba(6,8,10,0.94) 100%)'
-                    : 'radial-gradient(circle at center, rgba(0,0,0,0) 38%, rgba(8,10,12,0.44) 100%)',
+                  ? 'radial-gradient(circle at center, rgba(20,95,48,0.10) 40%, rgba(4,24,10,0.42) 100%)'
+                  : 'radial-gradient(circle at center, rgba(0,0,0,0) 64%, rgba(8,10,12,0.34) 100%)',
           }}
         >
-          <svg
-            viewBox="0 0 400 400"
-            className="h-[72vmin] w-[72vmin] max-h-[540px] max-w-[540px]"
-            aria-hidden="true"
-          >
-            {hud.scopeStyle === 'sniper50' && (
-              <>
-                <circle
-                  cx="200"
-                  cy="200"
-                  r="158"
-                  fill="none"
-                  stroke={hud.scopeLocked ? '#ff4d42' : hud.opticMode === 'night' ? 'rgba(92,255,148,0.85)' : hud.opticMode === 'thermal' ? 'rgba(255,174,51,0.9)' : 'rgba(247,204,120,0.85)'}
-                  strokeWidth={hud.scopeLocked ? '3.5' : '2.5'}
-                />
-                <circle cx="200" cy="200" r="150" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="1" />
-                <line x1="20" y1="200" x2="184" y2="200" stroke={hud.scopeLocked ? '#ff4d42' : 'rgba(247,204,120,0.9)'} strokeWidth="1.6" />
-                <line x1="216" y1="200" x2="380" y2="200" stroke={hud.scopeLocked ? '#ff4d42' : 'rgba(247,204,120,0.9)'} strokeWidth="1.6" />
-                <line x1="200" y1="20" x2="200" y2="184" stroke={hud.scopeLocked ? '#ff4d42' : 'rgba(247,204,120,0.9)'} strokeWidth="1.6" />
-                <line x1="200" y1="216" x2="200" y2="380" stroke={hud.scopeLocked ? '#ff4d42' : 'rgba(247,204,120,0.9)'} strokeWidth="1.6" />
-                {[-105, -75, -45, -20, 20, 45, 75, 105].map((d) => (
-                  <React.Fragment key={d}>
-                    <line x1={200 + d} y1="194" x2={200 + d} y2="206" stroke="rgba(247,204,120,0.8)" strokeWidth="1.4" />
-                    <line x1="194" y1={200 + d} x2="206" y2={200 + d} stroke="rgba(247,204,120,0.8)" strokeWidth="1.4" />
-                  </React.Fragment>
-                ))}
-                <circle cx="200" cy="200" r={hud.scopeLocked ? '5' : '3'} fill={hud.scopeLocked ? '#ff2a1f' : '#ff5442'} />
-                {hud.scopeLocked && (
-                  <circle cx="200" cy="200" r="22" fill="none" stroke="#ff4d42" strokeWidth="2" strokeDasharray="8 6" />
-                )}
-              </>
-            )}
-            {hud.scopeStyle === 'rail' && (
-              <>
-                <polygon
-                  points="110,90 290,90 320,200 290,310 110,310 80,200"
-                  fill="none"
-                  stroke={hud.scopeLocked ? '#ff4d42' : 'rgba(77,232,255,0.88)'}
-                  strokeWidth="2.5"
-                />
-                <line x1="90" y1="200" x2="182" y2="200" stroke={hud.scopeLocked ? '#ff4d42' : '#4de8ff'} strokeWidth="1.6" />
-                <line x1="218" y1="200" x2="310" y2="200" stroke={hud.scopeLocked ? '#ff4d42' : '#4de8ff'} strokeWidth="1.6" />
-                <circle cx="200" cy="200" r="14" fill="none" stroke={hud.scopeLocked ? '#ff4d42' : '#4de8ff'} strokeWidth="1.8" />
-                <circle cx="200" cy="200" r="3" fill="#ffffff" />
-              </>
-            )}
-            {hud.scopeStyle !== 'sniper50' && hud.scopeStyle !== 'rail' && (
-              <>
-                <circle cx="200" cy="200" r="120" fill="none" stroke={hud.scopeLocked ? '#ff4d42' : activeWeapon.color} strokeOpacity="0.78" strokeWidth="2" strokeDasharray="18 10" />
-                <line x1="115" y1="200" x2="185" y2="200" stroke={hud.scopeLocked ? '#ff4d42' : activeWeapon.color} strokeWidth="2" />
-                <line x1="215" y1="200" x2="285" y2="200" stroke={hud.scopeLocked ? '#ff4d42' : activeWeapon.color} strokeWidth="2" />
-                <line x1="200" y1="115" x2="200" y2="185" stroke={hud.scopeLocked ? '#ff4d42' : activeWeapon.color} strokeWidth="2" />
-                <line x1="200" y1="215" x2="200" y2="285" stroke={hud.scopeLocked ? '#ff4d42' : activeWeapon.color} strokeWidth="2" />
-                <circle cx="200" cy="200" r="3" fill={hud.scopeLocked ? '#ff4d42' : activeWeapon.color} />
-              </>
-            )}
-          </svg>
-          <div className="fixed top-28 sm:top-20 left-1/2 -translate-x-1/2 flex max-w-[94vw] flex-wrap items-center justify-center gap-1.5 sm:gap-2 pointer-events-auto">
+          {/* Minimal crisp tactical corner brackets framing the zoomed-out maze view */}
+          <div className="fixed inset-6 sm:inset-10 pointer-events-none opacity-65">
+            <div className="absolute top-0 right-0 h-6 w-6 border-t-2 border-r-2 border-[#f7cc78]" />
+            <div className="absolute top-0 left-0 h-6 w-6 border-t-2 border-l-2 border-[#f7cc78]" />
+            <div className="absolute bottom-0 right-0 h-6 w-6 border-b-2 border-r-2 border-[#f7cc78]" />
+            <div className="absolute bottom-0 left-0 h-6 w-6 border-b-2 border-l-2 border-[#f7cc78]" />
+          </div>
+          <div className="fixed top-[7.5rem] sm:top-[4.25rem] left-1/2 -translate-x-1/2 flex max-w-[94vw] flex-wrap items-center justify-center gap-1.5 sm:gap-2 pointer-events-auto">
             <div className="hud-surface rounded-lg px-2.5 sm:px-3 py-1 font-mono-num text-[11px] sm:text-xs font-extrabold text-[#f7cc78] whitespace-nowrap">
               {hud.scopeLabelAr} · {hud.zoomLevel}× · {hud.rangeMeters}م
-              {hud.scopeLocked && <span className="mr-2 text-[#ff5a4f]">· قفل!</span>}
+              {hud.scopeLocked && <span className="mr-2 text-[#ff5a4f]">· هدف</span>}
             </div>
             <button
               type="button"
@@ -319,51 +285,55 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* Tactical Fog-of-War Corner Radar (shows nearby walls, aim cone, and ONLY revealed / firing enemies) */}
+      {/* Player-Only Maze Minimap (shows ONLY maze walls and your own position — tap or Tab to expand full maze!) */}
       {!editMode && hud.alive && (
-        <div
+        <button
+          type="button"
+          tabIndex={-1}
           data-testid="tactical-radar"
-          className={`${zoomed ? 'hidden sm:block' : ''} fixed top-14 left-2.5 sm:top-auto sm:bottom-16 sm:left-4 z-10 pointer-events-none hud-surface rounded-lg p-1.5`}
+          onClick={(e) => {
+            e.currentTarget.blur();
+            setFullMapOpen((v) => !v);
+          }}
+          title="تكبير خريطة المتاهة (Tab)"
+          className={`${zoomed ? 'hidden sm:block' : ''} fixed top-14 left-2.5 sm:top-auto sm:bottom-16 sm:left-4 z-10 pointer-events-auto cursor-pointer hud-surface rounded-lg p-1.5 text-right transition-colors hover:border-[#e5b357]/60`}
         >
-          <div className="mb-1 flex items-center justify-between text-[9px] font-bold text-[#cab894] px-0.5">
-            <span>رادار التسلل</span>
-            <span className="font-mono-num text-[#e5b357]">
-              {hud.radar.blips.length} مرصود
-            </span>
+          <div className="mb-1 flex items-center justify-between gap-2 text-[9px] font-bold text-[#cab894] px-0.5">
+            <span>خريطة المتاهة</span>
+            <span className="font-mono-num text-[#4ade80]">موقعك</span>
           </div>
           <svg
-            viewBox="0 0 140 76"
-            className="h-[60px] w-[116px] sm:h-[78px] sm:w-[144px] rounded bg-[#14110c] border border-[#e8cd98]/20"
-            aria-label="رادار ساحة المعركة"
+            viewBox="0 0 144 74"
+            className="h-[58px] w-[116px] sm:h-[76px] sm:w-[148px] rounded bg-[#14110c] border border-[#e8cd98]/20"
+            aria-label="خريطة المتاهة"
           >
-            {/* Subtle tactical grid */}
-            <line x1="0" y1="38" x2="140" y2="38" stroke="rgba(232,205,152,0.1)" strokeWidth="0.7" />
-            <line x1="70" y1="0" x2="70" y2="76" stroke="rgba(232,205,152,0.1)" strokeWidth="0.7" />
+            <line x1="0" y1="37" x2="144" y2="37" stroke="rgba(232,205,152,0.08)" strokeWidth="0.7" />
+            <line x1="72" y1="0" x2="72" y2="74" stroke="rgba(232,205,152,0.08)" strokeWidth="0.7" />
 
-            {/* Live aim sight cone */}
+            {/* Live aim cone */}
             {(() => {
               const r = hud.radar;
               const ang = r.aimAngle;
-              const spread = r.zoomLevel >= 20 ? 0.14 : r.zoomLevel > 1 ? 0.28 : 0.42;
-              const len = r.zoomLevel > 1 ? 66 : 44;
-              const x1 = 70 + Math.cos(ang - spread) * len;
-              const y1 = 38 - Math.sin(ang - spread) * len;
-              const x2 = 70 + Math.cos(ang + spread) * len;
-              const y2 = 38 - Math.sin(ang + spread) * len;
+              const spread = 0.28;
+              const len = r.zoomLevel > 1 ? 64 : 42;
+              const x1 = 72 + Math.cos(ang - spread) * len;
+              const y1 = 37 - Math.sin(ang - spread) * len;
+              const x2 = 72 + Math.cos(ang + spread) * len;
+              const y2 = 37 - Math.sin(ang + spread) * len;
               return (
                 <polygon
-                  points={`70,38 ${x1},${y1} ${x2},${y2}`}
-                  fill={r.zoomLevel > 1 ? 'rgba(77,232,255,0.2)' : 'rgba(247,204,120,0.14)'}
+                  points={`72,37 ${x1},${y1} ${x2},${y2}`}
+                  fill="rgba(74,222,128,0.18)"
                 />
               );
             })()}
 
-            {/* Nearby walls & stealth bunkers */}
+            {/* Maze walls surrounding the player */}
             {hud.radar.walls.map((w, idx) => {
-              const sx = 70 + ((w.x - hud.radar.myX) / hud.radar.rangeX) * 66;
-              const sy = 38 - ((w.y - hud.radar.myY) / hud.radar.rangeY) * 34;
-              const sw = Math.max(2, (w.w / hud.radar.rangeX) * 66);
-              const sh = Math.max(2, (w.h / hud.radar.rangeY) * 34);
+              const sx = 72 + ((w.x - hud.radar.myX) / hud.radar.rangeX) * 68;
+              const sy = 37 - ((w.y - hud.radar.myY) / hud.radar.rangeY) * 33;
+              const sw = Math.max(1.5, (w.w / hud.radar.rangeX) * 68);
+              const sh = Math.max(1.5, (w.h / hud.radar.rangeY) * 33);
               return (
                 <rect
                   key={idx}
@@ -371,43 +341,95 @@ export const GameHud: React.FC<GameHudProps> = ({
                   y={sy - sh * 0.5}
                   width={sw}
                   height={sh}
-                  fill="rgba(218,196,154,0.42)"
+                  fill="rgba(222,198,154,0.52)"
                 />
               );
             })}
 
-            {/* Nearby active pickups */}
-            {hud.radar.pickups.map((pk, idx) => {
-              const px = 70 + ((pk.x - hud.radar.myX) / hud.radar.rangeX) * 66;
-              const py = 38 - ((pk.y - hud.radar.myY) / hud.radar.rangeY) * 34;
-              return (
-                <circle
-                  key={`pk-${idx}`}
-                  cx={px}
-                  cy={py}
-                  r="2"
-                  fill={pk.kind === 'medkit' ? '#4ade80' : '#f59e0b'}
-                  opacity="0.85"
-                />
-              );
-            })}
-
-            {/* Revealed enemies & faint gunfire muzzle pings */}
-            {hud.radar.blips.map((b) => {
-              const bx = 70 + ((b.x - hud.radar.myX) / hud.radar.rangeX) * 66;
-              const by = 38 - ((b.y - hud.radar.myY) / hud.radar.rangeY) * 34;
-              const cx = Math.max(4, Math.min(136, bx));
-              const cy = Math.max(4, Math.min(72, by));
-              return b.kind === 'muzzle' ? (
-                <circle key={b.id} cx={cx} cy={cy} r="4.5" fill="none" stroke="#ff6b35" strokeWidth="1.5" />
-              ) : (
-                <circle key={b.id} cx={cx} cy={cy} r="3" fill="#ff4d42" stroke="#18120c" strokeWidth="0.8" />
-              );
-            })}
-
-            {/* Local player dot */}
-            <circle cx="70" cy="38" r="3.4" fill="#4ade80" stroke="#111" strokeWidth="1" />
+            {/* ONLY the local player's position & aim marker */}
+            <circle cx="72" cy="37" r="3.6" fill="#4ade80" stroke="#0d110e" strokeWidth="1.2" />
           </svg>
+        </button>
+      )}
+
+      {/* Expandable Full-Maze Blueprint Overlay (shows entire 400m maze + ONLY your own location!) */}
+      {fullMapOpen && !editMode && hud.alive && (
+        <div
+          data-testid="full-maze-map"
+          onClick={() => setFullMapOpen(false)}
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/72 pointer-events-auto p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="hud-surface-strong rounded-xl p-4 w-full max-w-4xl border border-[#e8cd98]/35"
+          >
+            <div className="mb-2.5 flex items-center justify-between">
+              <div>
+                <div className="text-sm font-bold text-[#fbf3e4]">{hud.mapNameAr}</div>
+                <div className="text-[11px] text-[#cab894]">
+                  خريطة المتاهة الكاملة ({hud.radar.mapWidth * 2}م) — يظهر موقعك فقط
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFullMapOpen(false)}
+                className="rounded-lg border border-[#e8cd98]/30 bg-[#231d16] px-3 py-1.5 text-xs font-bold text-[#f7cc78] cursor-pointer hover:bg-[#332a1f]"
+              >
+                إغلاق
+              </button>
+            </div>
+            <svg
+              viewBox="0 0 800 208"
+              className="w-full h-auto rounded-lg bg-[#120f0b] border border-[#e8cd98]/25"
+              aria-label="خريطة المتاهة الكاملة"
+            >
+              {(() => {
+                const padX = 14;
+                const padY = 18;
+                const innerW = 800 - padX * 2;
+                const innerH = 208 - padY * 2;
+                const fullW = hud.radar.mapWidth * 2 + 8;
+                const fullH = hud.radar.ceilingY + 4;
+                const toX = (wx: number) => padX + ((wx + fullW * 0.5) / fullW) * innerW;
+                const toY = (wy: number) => padY + innerH - (wy / fullH) * innerH;
+                const px = toX(hud.radar.myX);
+                const py = toY(hud.radar.myY);
+                return (
+                  <>
+                    {/* Subtle ground floor baseline */}
+                    <line
+                      x1={padX}
+                      y1={toY(0)}
+                      x2={800 - padX}
+                      y2={toY(0)}
+                      stroke="rgba(232,205,152,0.45)"
+                      strokeWidth="1.4"
+                    />
+                    {hud.radar.allWalls.map((w, idx) => {
+                      const sx = toX(w.x);
+                      const sy = toY(w.y);
+                      const sw = Math.max(1.2, (w.w / fullW) * innerW);
+                      const sh = Math.max(1.2, (w.h / fullH) * innerH);
+                      return (
+                        <rect
+                          key={idx}
+                          x={sx - sw * 0.5}
+                          y={sy - sh * 0.5}
+                          width={sw}
+                          height={sh}
+                          fill="rgba(222,198,154,0.62)"
+                        />
+                      );
+                    })}
+                    <g>
+                      <circle cx={px} cy={py} r="11" fill="rgba(74,222,128,0.22)" stroke="#4ade80" strokeWidth="1.6" />
+                      <circle cx={px} cy={py} r="4.8" fill="#4ade80" stroke="#0b140d" strokeWidth="1.5" />
+                    </g>
+                  </>
+                );
+              })()}
+            </svg>
+          </div>
         </div>
       )}
 
@@ -713,10 +735,10 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* Bottom 8-Weapon & Infinite Ammo/Grenades Dock (Desktop) */}
+      {/* Bottom 10-Weapon & Infinite Ammo/Grenades Dock (Desktop) */}
       {!isTouch && !editMode && (
-        <div className="fixed bottom-3.5 left-1/2 -translate-x-1/2 pointer-events-auto flex items-center gap-2 max-w-[96vw] z-10">
-          <div className="hud-surface flex items-center gap-1 rounded-lg p-1.5 overflow-x-auto">
+        <div className="fixed bottom-3 left-1/2 -translate-x-1/2 pointer-events-auto flex items-center gap-1.5 max-w-[98vw] z-10">
+          <div className="hud-surface flex items-center gap-0.5 rounded-lg p-1 overflow-x-auto">
             {WEAPON_ORDER.map((wid) => {
               const def = WEAPONS[wid];
               const active = hud.weaponId === wid;
@@ -725,17 +747,18 @@ export const GameHud: React.FC<GameHudProps> = ({
                   key={wid}
                   type="button"
                   tabIndex={-1}
+                  title={def.roleAr}
                   onClick={(e) => {
                     e.currentTarget.blur();
                     onSelectWeapon(wid);
                   }}
-                  className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                  className={`flex items-center gap-1 rounded-md px-2 py-1.5 text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                     active
                       ? 'bg-[#d98a2b] text-[#17120b]'
                       : 'text-[#e8dac0] hover:bg-[#2d251b]'
                   }`}
                 >
-                  <span className="font-mono-num text-[10px] opacity-80">{def.key}</span>
+                  <span className="font-mono-num text-[9.5px] opacity-80">{def.key}</span>
                   <span>{def.nameAr}</span>
                 </button>
               );

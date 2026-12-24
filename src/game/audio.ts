@@ -85,7 +85,18 @@ class SoundEngine {
     const filter = this.ctx.createBiquadFilter();
     const gain = this.ctx.createGain();
 
-    if (weaponId === 'rifle') {
+    if (weaponId === 'smg' || weaponId === 'minigun') {
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime((weaponId === 'smg' ? 1950 : 1200) * jitter, now);
+      filter.frequency.exponentialRampToValueAtTime(420, now + 0.05);
+      gain.gain.setValueAtTime((weaponId === 'smg' ? 0.1 : 0.12) * vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.058);
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      noise.start(now);
+      noise.stop(now + 0.062);
+    } else if (weaponId === 'rifle') {
       filter.type = 'bandpass';
       filter.frequency.setValueAtTime(1400 * jitter, now);
       filter.frequency.exponentialRampToValueAtTime(380, now + 0.075);
@@ -141,18 +152,54 @@ class SoundEngine {
       cg.connect(this.ctx.destination);
       crack.start(now);
       crack.stop(now + 0.19);
-    } else {
-      // Rocket launch whoosh
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(420 * jitter, now);
-      filter.frequency.exponentialRampToValueAtTime(1100, now + 0.25);
-      gain.gain.setValueAtTime(0.22 * vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    } else if (weaponId === 'grenade_launcher') {
+      // Hollow pneumatic mortar thump
+      const thump = this.ctx.createOscillator();
+      const tg = this.ctx.createGain();
+      thump.type = 'sine';
+      thump.frequency.setValueAtTime(210 * jitter, now);
+      thump.frequency.exponentialRampToValueAtTime(56, now + 0.18);
+      tg.gain.setValueAtTime(0.28 * vol, now);
+      tg.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      thump.connect(tg);
+      tg.connect(this.ctx.destination);
+      thump.start(now);
+      thump.stop(now + 0.22);
+    } else if (weaponId === 'railgun' || weaponId === 'plasma') {
+      // Sci-fi energy discharge
+      const zap = this.ctx.createOscillator();
+      const zg = this.ctx.createGain();
+      zap.type = weaponId === 'railgun' ? 'sawtooth' : 'triangle';
+      zap.frequency.setValueAtTime((weaponId === 'railgun' ? 1250 : 620) * jitter, now);
+      zap.frequency.exponentialRampToValueAtTime(weaponId === 'railgun' ? 110 : 180, now + (weaponId === 'railgun' ? 0.26 : 0.12));
+      zg.gain.setValueAtTime((weaponId === 'railgun' ? 0.2 : 0.14) * vol, now);
+      zg.gain.exponentialRampToValueAtTime(0.001, now + (weaponId === 'railgun' ? 0.28 : 0.14));
+      zap.connect(zg);
+      zg.connect(this.ctx.destination);
+      zap.start(now);
+      zap.stop(now + 0.3);
+    } else if (weaponId === 'flamethrower') {
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(580 * jitter, now);
+      gain.gain.setValueAtTime(0.09 * vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
       noise.connect(filter);
       filter.connect(gain);
       gain.connect(this.ctx.destination);
       noise.start(now);
-      noise.stop(now + 0.38);
+      noise.stop(now + 0.11);
+    } else {
+      // Heavy Bazooka launch roar
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(340 * jitter, now);
+      filter.frequency.exponentialRampToValueAtTime(1050, now + 0.3);
+      gain.gain.setValueAtTime(0.28 * vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      noise.start(now);
+      noise.stop(now + 0.44);
     }
   }
 

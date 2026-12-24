@@ -22,7 +22,22 @@ function buildWeaponMesh(id: WeaponId): THREE.Group {
   const gunBody = new THREE.MeshStandardMaterial({ color: 0x3b4046, roughness: 0.42, metalness: 0.7 });
   const accentWood = new THREE.MeshStandardMaterial({ color: 0x7d5834, roughness: 0.82, metalness: 0.05 });
 
-  if (id === 'rifle') {
+  if (id === 'smg') {
+    // Compact rapid-fire tactical SMG with silencer & extended curved magazine
+    const rec = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.12), gunBody);
+    rec.position.set(0.22, 0, 0);
+    const suppressor = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.28, 8), darkMetal);
+    suppressor.rotation.z = Math.PI / 2;
+    suppressor.position.set(0.55, 0.02, 0);
+    const mag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.26, 0.07), darkMetal);
+    mag.position.set(0.26, -0.15, 0);
+    const reflex = new THREE.Mesh(
+      new THREE.BoxGeometry(0.09, 0.06, 0.08),
+      new THREE.MeshBasicMaterial({ color: 0x9ad870 })
+    );
+    reflex.position.set(0.2, 0.1, 0);
+    g.add(rec, suppressor, mag, reflex);
+  } else if (id === 'rifle') {
     const rec = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.16, 0.13), gunBody);
     rec.position.set(0.32, 0, 0);
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.45, 8), darkMetal);
@@ -66,24 +81,40 @@ function buildWeaponMesh(id: WeaponId): THREE.Group {
     stock.position.set(-0.12, -0.02, 0);
     g.add(rec, barrel, scope, lens, stock);
   } else if (id === 'rocket') {
-    // Rocket Launcher
-    const tubeMat = new THREE.MeshStandardMaterial({ color: 0x4f5a3f, roughness: 0.65, metalness: 0.35 });
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 1.05, 10), tubeMat);
+    // Heavy Shoulder-Fired Bazooka
+    const tubeMat = new THREE.MeshStandardMaterial({ color: 0x3e4d32, roughness: 0.62, metalness: 0.38 });
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.24, 10), tubeMat);
     tube.rotation.z = Math.PI / 2;
-    tube.position.set(0.32, 0.05, 0);
-    const muzzleRing = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.09, 10), darkMetal);
+    tube.position.set(0.32, 0.07, 0);
+    const muzzleRing = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.155, 0.12, 10), darkMetal);
     muzzleRing.rotation.z = Math.PI / 2;
-    muzzleRing.position.set(0.82, 0.05, 0);
-    const backRing = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.11, 0.12, 10), darkMetal);
+    muzzleRing.position.set(0.92, 0.07, 0);
+    const backRing = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.125, 0.14, 10), darkMetal);
     backRing.rotation.z = Math.PI / 2;
-    backRing.position.set(-0.2, 0.05, 0);
+    backRing.position.set(-0.28, 0.07, 0);
     const warhead = new THREE.Mesh(
-      new THREE.ConeGeometry(0.095, 0.28, 10),
-      new THREE.MeshStandardMaterial({ color: 0xd94b34, roughness: 0.4, metalness: 0.4 })
+      new THREE.ConeGeometry(0.115, 0.32, 10),
+      new THREE.MeshStandardMaterial({ color: 0xff492e, roughness: 0.35, metalness: 0.4 })
     );
     warhead.rotation.z = -Math.PI / 2;
-    warhead.position.set(0.95, 0.05, 0);
+    warhead.position.set(1.06, 0.07, 0);
     g.add(tube, muzzleRing, backRing, warhead);
+  } else if (id === 'grenade_launcher') {
+    // Rotary 6-chamber Grenade Launcher
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 0.16), gunBody);
+    body.position.set(0.24, 0.02, 0);
+    const drum = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 0.24, 12),
+      new THREE.MeshStandardMaterial({ color: 0xc98c24, roughness: 0.42, metalness: 0.65 })
+    );
+    drum.rotation.z = Math.PI / 2;
+    drum.position.set(0.28, -0.04, 0);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.48, 10), darkMetal);
+    barrel.rotation.z = Math.PI / 2;
+    barrel.position.set(0.64, 0.02, 0);
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.11), accentWood);
+    stock.position.set(-0.14, -0.02, 0);
+    g.add(body, drum, barrel, stock);
   } else if (id === 'minigun') {
     // Heavy rotary minigun cluster
     const housing = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.24, 0.24), gunBody);
@@ -274,10 +305,12 @@ export function buildSoldierModel(paletteIndex: number, shadowTex: THREE.CanvasT
   armPivot.add(sleeve, glove);
 
   const weapons: Record<WeaponId, THREE.Group> = {
+    smg: buildWeaponMesh('smg'),
     rifle: buildWeaponMesh('rifle'),
     shotgun: buildWeaponMesh('shotgun'),
     sniper: buildWeaponMesh('sniper'),
     rocket: buildWeaponMesh('rocket'),
+    grenade_launcher: buildWeaponMesh('grenade_launcher'),
     minigun: buildWeaponMesh('minigun'),
     railgun: buildWeaponMesh('railgun'),
     plasma: buildWeaponMesh('plasma'),
@@ -484,19 +517,39 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
   group.add(skyDome);
 
   // Expansive ground extending well beyond playable arena
+  const subBaseTint =
+    map.id === 'snow_citadel'
+      ? 0x2b4559
+      : map.id === 'volcano_foundry'
+        ? 0x1c100d
+        : map.id === 'steel_bridge'
+          ? 0x1c242b
+          : 0x33271c;
   const groundMat = new THREE.MeshStandardMaterial({
-    map: textures.sandMap,
-    bumpMap: textures.sandBump,
+    map: textures.concreteMap,
+    bumpMap: textures.concreteBump,
     bumpScale: 0.08,
-    color: th.groundTint,
-    roughness: map.id === 'snow_citadel' ? 0.65 : 0.94,
-    metalness: map.id === 'snow_citadel' ? 0.14 : 0.02,
+    color: subBaseTint,
+    roughness: 0.92,
+    metalness: 0.08,
   });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(580, 340), groundMat);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(640, 360), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = map.floorY;
   ground.receiveShadow = true;
   group.add(ground);
+
+  // Armored subterranean bedrock slab along floor 0 edge
+  const slabFront = new THREE.Mesh(
+    new THREE.BoxGeometry(map.width * 2 + 16, 4.5, 6.2),
+    new THREE.MeshStandardMaterial({
+      color: subBaseTint,
+      roughness: 0.95,
+      metalness: 0.14,
+    })
+  );
+  slabFront.position.set(0, map.floorY - 2.26, 0);
+  group.add(slabFront);
 
   // Combat lane strip directly along Z=0 (offset Y by +0.02 to avoid Z-fighting)
   const laneMat = new THREE.MeshStandardMaterial({
@@ -579,284 +632,129 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
     color: th.accentGlow ?? 0xf5b942,
   });
 
-  for (const plat of map.platforms) {
-    const mat =
-      plat.material === 'sandstone'
-        ? matSandstone
-        : plat.material === 'concrete'
-          ? matConcrete
-          : plat.material === 'steel'
-            ? matSteel
-            : plat.material === 'ice'
-              ? matIce
-              : plat.material === 'obsidian'
-                ? matObsidian
-                : matCrate;
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(plat.w, plat.h, plat.depth), mat);
-    mesh.position.set(plat.x, plat.y, 0);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-
-    // Enclosed 3D bunker interiors: recessed dark back-wall + glowing tactical strip light
-    if (plat.id.endsWith('_roof')) {
-      const interiorH = 5.6;
-      const backWall = new THREE.Mesh(
-        new THREE.BoxGeometry(plat.w - 0.6, interiorH, 0.35),
-        matBunkerInterior
-      );
-      backWall.position.set(plat.x, plat.y - plat.h * 0.5 - interiorH * 0.5, -plat.depth * 0.48);
-      backWall.receiveShadow = true;
-      group.add(backWall);
-
-      const strip = new THREE.Mesh(
-        new THREE.BoxGeometry(Math.min(5.0, plat.w * 0.42), 0.16, 0.3),
-        accentStripMat
-      );
-      strip.position.set(plat.x, plat.y - plat.h * 0.5 - 0.12, -plat.depth * 0.2);
-      group.add(strip);
-
-      // Subtle glowing doorway frame beacons on left & right bunker edges
-      for (const side of [-1, 1]) {
-        const beacon = new THREE.Mesh(
-          new THREE.BoxGeometry(0.18, 0.7, 0.24),
-          accentStripMat
-        );
-        beacon.position.set(
-          plat.x + side * (plat.w * 0.5 - 0.12),
-          plat.y - plat.h * 0.5 - 1.5,
-          plat.depth * 0.45
-        );
-        group.add(beacon);
-      }
-    }
-
-    // Subtle steel railing struts on catwalks for visual craft
-    if (plat.material === 'steel') {
-      const railGeo = new THREE.BoxGeometry(plat.w, 0.09, 0.09);
-      const rail = new THREE.Mesh(railGeo, matSteel);
-      rail.position.set(plat.x, plat.y + plat.h * 0.5 + 0.55, -plat.depth * 0.45);
-      group.add(rail);
-      for (let sx = -plat.w * 0.45; sx <= plat.w * 0.45 + 0.01; sx += Math.max(2.2, plat.w / 3)) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.58, 0.1), matSteel);
-        post.position.set(plat.x + sx, plat.y + plat.h * 0.5 + 0.28, -plat.depth * 0.45);
-        group.add(post);
-      }
-      // Subtle recessed vertical support struts stopping cleanly on underlying decks/bunker roofs
-      const catwalkBottom = plat.y - plat.h * 0.5;
-      for (const side of [-1, 1]) {
-        const strutX = plat.x + side * (plat.w * 0.4);
-        let supportTop = map.floorY;
-        for (const other of map.platforms) {
-          if (other.id === plat.id) continue;
-          const oTop = other.y + other.h * 0.5;
-          if (
-            oTop <= catwalkBottom + 0.05 &&
-            oTop > supportTop &&
-            Math.abs(strutX - other.x) <= other.w * 0.5 + 0.14
-          ) {
-            supportTop = oTop;
-          }
-        }
-        const underH = catwalkBottom - supportTop;
-        if (underH <= 0.25) continue;
-        const strut = new THREE.Mesh(
-          new THREE.BoxGeometry(0.22, underH, 0.22),
-          matSteel
-        );
-        strut.position.set(
-          strutX,
-          supportTop + underH * 0.5,
-          -plat.depth * 0.49
-        );
-        group.add(strut);
-      }
-    }
-
-    // Ground ledges with recessed piers so nothing looks floating
-    if (
-      (plat.material === 'sandstone' ||
-        plat.material === 'concrete' ||
-        plat.material === 'ice' ||
-        plat.material === 'obsidian') &&
-      plat.y > 2.2 &&
-      plat.h < 2.2
-    ) {
-      const rawBottom = plat.y - plat.h * 0.5;
-      if (rawBottom - map.floorY > 0.3) {
-        const pierW = Math.min(2.0, plat.w * 0.22);
-        const pierMat =
-          plat.material === 'sandstone'
-            ? matSandstone
-            : plat.material === 'ice'
-              ? matIce
-              : plat.material === 'obsidian'
-                ? matObsidian
-                : matConcrete;
-        for (const side of [-1, 1]) {
-          const px = plat.x + side * (plat.w * 0.36);
-          let supportTop = map.floorY;
-          for (const other of map.platforms) {
-            if (other.id === plat.id) continue;
-            const oTop = other.y + other.h * 0.5;
-            if (
-              oTop <= rawBottom + 0.05 &&
-              oTop > supportTop &&
-              Math.abs(px - other.x) <= other.w * 0.5 + pierW * 0.4
-            ) {
-              supportTop = oTop;
-            }
-          }
-          const pierH = rawBottom - supportTop;
-          if (pierH <= 0.25) continue;
-          const pier = new THREE.Mesh(
-            new THREE.BoxGeometry(pierW * 0.85, pierH, plat.depth * 0.24),
-            pierMat
-          );
-          pier.position.set(px, supportTop + pierH * 0.5, -plat.depth * 0.48);
-          pier.receiveShadow = true;
-          group.add(pier);
-        }
-      }
-    }
-  }
-
-  // Natural perimeter cliffs bounding left/right edges
-  const cliffMat = new THREE.MeshStandardMaterial({
-    map: textures.sandstoneMap,
-    color: th.cliffTint,
-    roughness: 0.94,
-    metalness: 0.02,
+  // Solid subterranean backdrop wall spanning the entire enclosed maze (gives deep Mini Militia bunker look!)
+  const backWallMat = new THREE.MeshStandardMaterial({
+    color:
+      map.id === 'snow_citadel'
+        ? 0x1e3345
+        : map.id === 'volcano_foundry'
+          ? 0x180b09
+          : map.id === 'steel_bridge'
+            ? 0x151e26
+            : 0x241c15,
+    roughness: 0.96,
+    metalness: 0.08,
   });
-  for (const side of [-1, 1]) {
-    const cliff = new THREE.Mesh(new THREE.BoxGeometry(18, 34, 34), cliffMat);
-    cliff.position.set(side * (map.width + 9.2), 16.5, -2);
-    cliff.receiveShadow = true;
-    group.add(cliff);
+  const backWall = new THREE.Mesh(
+    new THREE.PlaneGeometry(map.width * 2 + 12, map.ceilingY + 8),
+    backWallMat
+  );
+  backWall.position.set(0, map.ceilingY * 0.5, -3.4);
+  backWall.receiveShadow = true;
+  group.add(backWall);
 
-    const ridge = new THREE.Mesh(new THREE.BoxGeometry(24, 18, 30), cliffMat);
-    ridge.position.set(side * (map.width + 20), 25, -10);
-    group.add(ridge);
-  }
-
-  // Distant mesas / peaks scaled across massive 192m maps
-  const mesaCoords = [
-    [-130, 16, -64, 52, 34, 24],
-    [-82, 18, -72, 58, 38, 26],
-    [-34, 15, -66, 48, 30, 22],
-    [22, 16, -70, 52, 34, 24],
-    [76, 19, -62, 54, 38, 26],
-    [128, 17, -68, 56, 36, 26],
-    [0, 24, -124, 160, 48, 32],
-    [-150, 26, -110, 90, 52, 30],
-    [150, 25, -112, 88, 50, 30],
-  ];
-  mesaCoords.forEach(([x, y, z, w, h, d], idx) => {
-    const m = new THREE.Mesh(
-      new THREE.CylinderGeometry(
-        map.id === 'snow_citadel' ? w * 0.08 : w * 0.38,
-        w * 0.56,
-        h,
-        7
-      ),
-      new THREE.MeshStandardMaterial({
-        color: th.mesaColors[idx % th.mesaColors.length],
-        roughness: map.id === 'snow_citadel' ? 0.55 : 0.95,
-        metalness: 0.0,
-      })
-    );
-    m.position.set(x, y - 0.5, z);
-    m.scale.set(1, 1, d / w);
-    group.add(m);
-  });
-
-  // Hero Landmarks unique to each world
-  if (map.id === 'canyon_outpost') {
-    const tower = buildRadarTower();
-    tower.group.position.set(-14.0, 0, -16);
-    group.add(tower.group);
-    radarDish = tower.dish;
-    const tower2 = buildRadarTower();
-    tower2.group.position.set(52.0, 0, -16);
-    group.add(tower2.group);
-  } else if (map.id === 'steel_bridge') {
-    for (const px of [-60, -28, 0, 28, 60]) {
-      const pylon = new THREE.Mesh(new THREE.BoxGeometry(2.4, 38, 2.4), matSteel);
-      pylon.position.set(px, 19, -9.5);
-      group.add(pylon);
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.0, 10.0), matConcrete);
-      beam.position.set(px, 36.5, -4.5);
-      group.add(beam);
-    }
-  } else if (map.id === 'snow_citadel') {
-    const tower = buildRadarTower();
-    tower.group.position.set(0, 0, -18);
-    group.add(tower.group);
-    radarDish = tower.dish;
-    for (const ix of [-68, -32, 32, 68]) {
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(5.2, 30, 6), matIce);
-      spire.position.set(ix, 15, -18);
-      group.add(spire);
-    }
-  } else if (map.id === 'volcano_foundry') {
-    for (const sx of [-68, -32, 32, 68]) {
-      const stack = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 4.4, 36, 10), matObsidian);
-      stack.position.set(sx, 18, -16);
-      group.add(stack);
-      const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(2.6, 0.42, 8, 12),
-        new THREE.MeshBasicMaterial({ color: 0xff6229 })
-      );
-      rim.rotation.x = Math.PI / 2;
-      rim.position.set(sx, 36, -16);
-      group.add(rim);
-    }
-  }
-
-  // Instanced background boulders tinted to match world biome
-  const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-  const rockMat = new THREE.MeshStandardMaterial({
-    color: th.rockColor,
-    roughness: map.id === 'snow_citadel' ? 0.55 : 0.92,
-    metalness: 0.05,
-  });
-  const rockCount = 54;
-  const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
+  // Subtle recessed architectural ribs along the maze backdrop for crisp depth perception while zooming out
+  const ribGeo = new THREE.BoxGeometry(1.1, map.ceilingY + 2, 0.35);
+  const ribSpacing = 32;
+  const ribCount = Math.floor((map.width * 2) / ribSpacing) + 1;
+  const ribMesh = new THREE.InstancedMesh(
+    ribGeo,
+    new THREE.MeshStandardMaterial({
+      color:
+        map.id === 'snow_citadel'
+          ? 0x2c4b66
+          : map.id === 'volcano_foundry'
+            ? 0x2e1712
+            : map.id === 'steel_bridge'
+              ? 0x23303d
+              : 0x3b2e22,
+      roughness: 0.9,
+      metalness: 0.25,
+    }),
+    ribCount
+  );
   const dummy = new THREE.Object3D();
-  const tint = new THREE.Color();
-  for (let i = 0; i < rockCount; i++) {
-    const t = i / rockCount;
-    const x = -110 + t * 220 + Math.sin(i * 4.3) * 5;
-    const z = -9 - (i % 5) * 9.0;
-    const s = 1.0 + ((i * 37) % 100) / 48;
-    dummy.position.set(x, s * 0.45, z);
-    dummy.rotation.set(i * 0.5, i * 1.1, 0);
-    dummy.scale.set(s * 1.3, s * 0.76, s);
+  for (let i = 0; i < ribCount; i++) {
+    dummy.position.set(-map.width + i * ribSpacing, map.ceilingY * 0.5, -3.15);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
-    rocks.setMatrixAt(i, dummy.matrix);
-    tint.setHex(th.rockColor).offsetHSL(0, 0, ((i % 4) - 1.5) * 0.04);
-    rocks.setColorAt(i, tint);
+    ribMesh.setMatrixAt(i, dummy.matrix);
   }
-  rocks.instanceMatrix.needsUpdate = true;
-  if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
-  rocks.computeBoundingSphere();
-  group.add(rocks);
+  ribMesh.instanceMatrix.needsUpdate = true;
+  group.add(ribMesh);
 
-  // Distant tactical base hangars & illuminated bunker beacons
-  const tentMat = new THREE.MeshStandardMaterial({
-    color: map.id === 'volcano_foundry' ? 0x2e2321 : map.id === 'snow_citadel' ? 0x5c7388 : 0x615d4a,
-    roughness: 0.88,
-    metalness: 0.12,
-  });
-  for (const tx of [-72, -32, 32, 72]) {
-    const tent = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.4, 6.2), tentMat);
-    tent.position.set(tx, 2.2, -19);
-    tent.receiveShadow = true;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 2.5, 4), tentMat);
-    roof.rotation.y = Math.PI / 4;
-    roof.scale.set(1.25, 1, 0.9);
-    roof.position.set(tx, 5.6, -19);
-    group.add(tent, roof);
+  // Batch all maze platforms by material using InstancedMesh (~6 draw calls total for 420m mazes!)
+  const unitBox = new THREE.BoxGeometry(1, 1, 1);
+  const matMap: Record<string, THREE.MeshStandardMaterial> = {
+    sandstone: matSandstone,
+    concrete: matConcrete,
+    steel: matSteel,
+    crate: matCrate,
+    ice: matIce,
+    obsidian: matObsidian,
+  };
+  const buckets = new Map<string, typeof map.platforms>();
+  const stripPositions: { x: number; y: number; w: number }[] = [];
+
+  for (const plat of map.platforms) {
+    const key = matMap[plat.material] ? plat.material : 'concrete';
+    const arr = buckets.get(key) ?? [];
+    arr.push(plat);
+    buckets.set(key, arr);
+
+    // Add glowing recessed ceiling strip lamps inside rooms / bunker decks
+    if (
+      (plat.id.includes('_fl_') || plat.id.endsWith('_roof') || plat.id.includes('_cw_')) &&
+      plat.w >= 8 &&
+      plat.w <= 80 &&
+      !plat.id.endsWith('_roof')
+    ) {
+      stripPositions.push({
+        x: plat.x,
+        y: plat.y - plat.h * 0.5 - 0.14,
+        w: Math.min(4.8, plat.w * 0.35),
+      });
+    }
+    if (plat.id.includes('_bk_') && plat.id.endsWith('_roof')) {
+      stripPositions.push({
+        x: plat.x,
+        y: plat.y - plat.h * 0.5 - 0.14,
+        w: Math.min(4.2, plat.w * 0.45),
+      });
+    }
+  }
+
+  for (const [key, list] of buckets.entries()) {
+    if (list.length === 0) continue;
+    const im = new THREE.InstancedMesh(unitBox, matMap[key], list.length);
+    im.castShadow = true;
+    im.receiveShadow = true;
+    list.forEach((plat, i) => {
+      dummy.position.set(plat.x, plat.y, 0);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(plat.w, plat.h, plat.depth);
+      dummy.updateMatrix();
+      im.setMatrixAt(i, dummy.matrix);
+    });
+    im.instanceMatrix.needsUpdate = true;
+    im.computeBoundingSphere();
+    group.add(im);
+  }
+
+  // Batched glowing ceiling lamps illuminating corridors & rooms across the entire maze
+  if (stripPositions.length > 0) {
+    const stripIm = new THREE.InstancedMesh(unitBox, accentStripMat, stripPositions.length);
+    stripPositions.forEach((s, i) => {
+      dummy.position.set(s.x, s.y, -1.8);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(s.w, 0.22, 0.4);
+      dummy.updateMatrix();
+      stripIm.setMatrixAt(i, dummy.matrix);
+    });
+    stripIm.instanceMatrix.needsUpdate = true;
+    stripIm.computeBoundingSphere();
+    group.add(stripIm);
   }
 
   // Pickups
@@ -872,12 +770,26 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
     radarDish,
     pickups,
     dispose: () => {
+      const seenGeo = new Set<THREE.BufferGeometry>();
+      const seenMat = new Set<THREE.Material>();
       group.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
           const m = obj as THREE.Mesh;
-          m.geometry.dispose();
-          if (Array.isArray(m.material)) m.material.forEach((mat) => mat.dispose());
-          else m.material.dispose();
+          if (!seenGeo.has(m.geometry)) {
+            seenGeo.add(m.geometry);
+            m.geometry.dispose();
+          }
+          if (Array.isArray(m.material)) {
+            m.material.forEach((mat) => {
+              if (!seenMat.has(mat)) {
+                seenMat.add(mat);
+                mat.dispose();
+              }
+            });
+          } else if (!seenMat.has(m.material)) {
+            seenMat.add(m.material);
+            m.material.dispose();
+          }
         }
       });
     },

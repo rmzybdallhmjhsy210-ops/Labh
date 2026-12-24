@@ -63,7 +63,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               <path d="M32 6 V12 M32 28 V34 M18 20 H24 M40 20 H46" stroke="#f2ca78" strokeWidth="2" strokeLinecap="round" />
             </svg>
             <div className="text-[11px] font-semibold tracking-wide text-[#ecc880] hud-text-shadow">
-              4 عوالم · 8 أسلحة · منظار 50× · رصاص لا نهائي
+              4 متاهات عملاقة 420م · 10 أسلحة · كشف الخريطة 50×
             </div>
           </div>
 
@@ -193,7 +193,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         }}
       >
         <p className="text-[11px] sm:text-xs font-semibold text-[#f5e7cb] hud-text-shadow">
-          <span className="font-mono-num">A/D</span> حركة · <span className="font-mono-num">W/Space</span> نفاث · الماوس إطلاق بالجو · <span className="font-mono-num">Z</span> منظار 50× · <span className="font-mono-num">1-8</span> الأسلحة · <span className="font-mono-num">G</span> قنبلة ∞
+          <span className="font-mono-num">A/D</span> حركة · <span className="font-mono-num">W/Space</span> نفاث · الماوس إطلاق بالجو · <span className="font-mono-num">Z</span> تكبير الخريطة 50× · <span className="font-mono-num">1-0</span> الأسلحة · <span className="font-mono-num">G</span> قنبلة ∞
         </p>
       </div>
     </div>

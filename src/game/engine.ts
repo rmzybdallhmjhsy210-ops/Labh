@@ -24,10 +24,7 @@ import {
   type ArenaBuild,
   type SoldierRig,
 } from './models.ts';
-import {
-  computeVisibility,
-  raycastSolidDistance,
-} from './visibility.ts';
+import { raycastSolidDistance } from './visibility.ts';
 import { soundEngine } from './audio.ts';
 
 export type OpticMode = 'normal' | 'thermal' | 'night';
@@ -50,6 +47,7 @@ export interface RadarSnapshot {
   rangeY: number;
   zoomLevel: number;
   walls: { x: number; y: number; w: number; h: number }[];
+  allWalls: { x: number; y: number; w: number; h: number }[];
   blips: RadarBlip[];
   pickups: { x: number; y: number; kind: string }[];
 }
@@ -201,7 +199,7 @@ export class GameEngine {
   private shakeTrauma = 0;
   private hitmarker = 0;
   private matchEndNotified = false;
-  private soloSettings = { playerName: 'القائد', botCount: 5, targetKills: 15, paletteIndex: 0 };
+  private soloSettings = { playerName: 'القائد', botCount: 7, targetKills: 15, paletteIndex: 0 };
   private zoomIndex = 0;
   private currentFov = 48;
   private lastWeaponForZoom: WeaponId = 'rifle';
@@ -209,7 +207,7 @@ export class GameEngine {
   // Camera smooth targets
   private camX = 0;
   private camY = 7.5;
-  private camZ = 22;
+  private camZ = 21;
   private lookX = 0;
   private lookY = 6.5;
 
@@ -286,7 +284,7 @@ export class GameEngine {
     this.scene.background = new THREE.Color(0xdec8a4);
     this.scene.fog = new THREE.FogExp2(0xdcc49e, 0.0115);
 
-    this.camera = new THREE.PerspectiveCamera(48, width / Math.max(1, height), 0.2, 320);
+    this.camera = new THREE.PerspectiveCamera(48, width / Math.max(1, height), 0.2, 620);
     this.camera.position.set(0, 8.5, 25);
 
     // Mandatory RoomEnvironment PBR reflections
@@ -405,14 +403,16 @@ export class GameEngine {
         if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyF') && !this.keys.has(e.code)) {
           this.pendingDash = true;
         }
-        if (e.code === 'Digit1') this.pendingWeapon = 'rifle';
-        if (e.code === 'Digit2') this.pendingWeapon = 'shotgun';
-        if (e.code === 'Digit3') this.pendingWeapon = 'sniper';
-        if (e.code === 'Digit4') this.pendingWeapon = 'rocket';
-        if (e.code === 'Digit5') this.pendingWeapon = 'minigun';
-        if (e.code === 'Digit6') this.pendingWeapon = 'railgun';
-        if (e.code === 'Digit7') this.pendingWeapon = 'plasma';
-        if (e.code === 'Digit8') this.pendingWeapon = 'flamethrower';
+        if (e.code === 'Digit1') this.pendingWeapon = 'smg';
+        if (e.code === 'Digit2') this.pendingWeapon = 'rifle';
+        if (e.code === 'Digit3') this.pendingWeapon = 'shotgun';
+        if (e.code === 'Digit4') this.pendingWeapon = 'sniper';
+        if (e.code === 'Digit5') this.pendingWeapon = 'rocket';
+        if (e.code === 'Digit6') this.pendingWeapon = 'grenade_launcher';
+        if (e.code === 'Digit7') this.pendingWeapon = 'minigun';
+        if (e.code === 'Digit8') this.pendingWeapon = 'railgun';
+        if (e.code === 'Digit9') this.pendingWeapon = 'plasma';
+        if (e.code === 'Digit0') this.pendingWeapon = 'flamethrower';
         if ((e.code === 'KeyZ' || e.code === 'KeyV') && !this.keys.has(e.code)) {
           this.cycleZoom();
         }
@@ -632,7 +632,7 @@ export class GameEngine {
   startSolo(
     mapId: MapId,
     playerName: string,
-    botCount = 4,
+    botCount = 7,
     targetKills = 15,
     paletteIndex = 0
   ): void {
@@ -656,7 +656,7 @@ export class GameEngine {
 
     const map = getMap(mapId);
     const w = createWorld(mapId, targetKills, GAME_CONSTANTS.MATCH_TIME_LIMIT);
-    w.players.push(createPlayer(this.myId, this.soloSettings.playerName, paletteIndex, map, false, undefined, 4));
+    w.players.push(createPlayer(this.myId, this.soloSettings.playerName, paletteIndex, map, false, undefined, 0));
     const botNames = ['الذئب', 'الصقر', 'العاصفة', 'الرعد', 'النمر', 'العقرب', 'الشبح'];
     const archs: BotArchetype[] = ['rusher', 'sniper', 'flanker'];
     for (let i = 0; i < botCount; i++) {
@@ -669,15 +669,15 @@ export class GameEngine {
           map,
           true,
           archs[i % archs.length],
-          i
+          1 + i
         )
       );
     }
 
     this.world = w;
     this.camX = w.players[0].x;
-    this.camY = w.players[0].y + 2.5;
-    this.camZ = 21;
+    this.camY = w.players[0].y + 2.8;
+    this.camZ = 20.5;
     this.lookX = this.camX;
     this.lookY = this.camY;
     this.clearHeldInputs();
@@ -1014,25 +1014,29 @@ export class GameEngine {
     const activeZoom = this.getActiveZoomLevel();
     this.visibilityMap.clear();
 
-    // Update dynamic tactical helmet lamp right around the player
+    // Update dynamic tactical helmet lamp & shadow camera following the player across the 420m maze
     if (localPlayer && this.phase === 'playing') {
-      this.playerLight.position.set(localPlayer.x, localPlayer.y + 2.4, 4.8);
+      this.playerLight.position.set(localPlayer.x, localPlayer.y + 3.2, 7.5);
       if (this.opticMode === 'night') {
         this.playerLight.color.setHex(0x88ffaa);
-        this.playerLight.intensity = 3.8;
-        this.playerLight.distance = 44;
+        this.playerLight.intensity = 4.2;
+        this.playerLight.distance = 62;
       } else if (this.opticMode === 'thermal') {
         this.playerLight.color.setHex(0x9ec5ff);
-        this.playerLight.intensity = 2.6;
-        this.playerLight.distance = 36;
+        this.playerLight.intensity = 3.0;
+        this.playerLight.distance = 54;
       } else {
         this.playerLight.color.setHex(0xffe9c2);
-        this.playerLight.intensity = 2.8;
-        this.playerLight.distance = 34;
+        this.playerLight.intensity = 3.4;
+        this.playerLight.distance = 48;
       }
+      this.sunLight.position.set(localPlayer.x + 28, localPlayer.y + 42, 34);
+      this.sunLight.target.position.set(localPlayer.x, localPlayer.y, 0);
+      this.sunLight.target.updateMatrixWorld();
     } else {
-      this.playerLight.position.set(this.camX, this.camY, 8);
-      this.playerLight.intensity = 1.6;
+      this.playerLight.position.set(this.camX, this.camY, 12);
+      this.playerLight.intensity = 2.4;
+      this.playerLight.distance = 60;
     }
 
     // Subtle atmospheric biome particles drifting across the active camera frame
@@ -1076,15 +1080,9 @@ export class GameEngine {
         rp.y = p.y;
       }
 
-      // True line-of-sight stealth fog-of-war: hide enemies inside bunkers or far in fog!
-      let vis = { visible: true, alpha: 1, reason: 'clear' };
-      if (this.phase === 'playing' && localPlayer && p.id !== this.myId) {
-        const shotAt = this.lastShotTime.get(p.id) ?? -99;
-        vis = computeVisibility(localPlayer, { ...p, x: rp.x, y: rp.y }, this.currentMap, activeZoom, shotAt, this.elapsedClock);
-      }
-      this.visibilityMap.set(p.id, vis);
-
-      const shouldShow = p.alive && vis.visible;
+      // Keep every living soldier 100% solid and fully rendered (fixes blinking / disappearing players!)
+      this.visibilityMap.set(p.id, { visible: p.alive, alpha: 1, reason: 'clear' });
+      const shouldShow = p.alive;
       rig.root.visible = shouldShow;
       rig.shadowDisc.visible = shouldShow;
       if (!shouldShow) continue;
@@ -1229,19 +1227,23 @@ export class GameEngine {
           this.projectileGeo,
           new THREE.MeshBasicMaterial({ color: pr.color })
         );
-        if (pr.weaponId === 'rocket') mesh.scale.set(1.8, 2.2, 2.2);
-        else if (pr.weaponId === 'sniper') mesh.scale.set(2.8, 0.9, 0.9);
-        else if (pr.weaponId === 'railgun') mesh.scale.set(4.5, 1.45, 1.45);
-        else if (pr.weaponId === 'plasma') mesh.scale.set(1.3, 3.0, 3.0);
+        if (pr.weaponId === 'rocket') mesh.scale.set(2.3, 2.7, 2.7);
+        else if (pr.weaponId === 'grenade_launcher') mesh.scale.set(1.5, 2.8, 2.8);
+        else if (pr.weaponId === 'sniper') mesh.scale.set(3.2, 1.0, 1.0);
+        else if (pr.weaponId === 'railgun') mesh.scale.set(5.2, 1.6, 1.6);
+        else if (pr.weaponId === 'plasma') mesh.scale.set(1.4, 3.2, 3.2);
         else if (pr.weaponId === 'flamethrower') mesh.scale.set(1.6, 3.2, 3.2);
-        else if (pr.weaponId === 'minigun') mesh.scale.set(1.4, 0.85, 0.85);
+        else if (pr.weaponId === 'minigun') mesh.scale.set(1.45, 0.9, 0.9);
+        else if (pr.weaponId === 'smg') mesh.scale.set(1.1, 0.72, 0.72);
         this.projectileMeshes.set(pr.id, mesh);
         this.scene.add(mesh);
       }
       mesh.position.set(pr.x, pr.y, 0.15);
       mesh.rotation.z = Math.atan2(pr.vy, pr.vx);
-      if (pr.weaponId === 'rocket' && Math.random() < 0.7) {
-        this.spawnParticle(pr.x, pr.y, 0.15, (Math.random() - 0.5) * 1, (Math.random() - 0.5) * 1, 0, 0.24, 0.3, 0xd9cbb5, -1, 0.6);
+      if (pr.weaponId === 'rocket' && Math.random() < 0.85) {
+        this.spawnParticle(pr.x, pr.y, 0.15, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4, 0, 0.36, 0.42, Math.random() > 0.35 ? 0xd9cbb5 : 0xff7729, -1, 0.9);
+      } else if (pr.weaponId === 'grenade_launcher' && Math.random() < 0.55) {
+        this.spawnParticle(pr.x, pr.y, 0.15, 0, 0.5, 0, 0.16, 0.25, 0xf5a623, 0, 0.3);
       } else if (pr.weaponId === 'plasma' && Math.random() < 0.5) {
         this.spawnParticle(pr.x, pr.y, 0.15, 0, 0, 0, 0.16, 0.2, 0xc29eff, 0, -0.2);
       } else if (pr.weaponId === 'flamethrower' && Math.random() < 0.45) {
@@ -1343,56 +1345,75 @@ export class GameEngine {
         this.camera.fov = this.currentFov;
         this.camera.updateProjectionMatrix();
       }
-      // Live world cinematic flyover camera (keeps right side calm sky negative space for Arabic RTL title!)
-      const targetX = Math.sin(this.elapsedClock * 0.18) * 7.5 - 3.5;
-      const targetY = 10.5 + Math.cos(this.elapsedClock * 0.24) * 1.4;
-      const targetZ = 27.5;
+      // Panoramic subterranean maze flyover camera showing multiple stacked floors & glowing corridors
+      const targetX = Math.sin(this.elapsedClock * 0.14) * 14 - 4;
+      const targetY = this.currentMap.ceilingY * 0.45 + Math.cos(this.elapsedClock * 0.2) * 2.5;
+      const targetZ = 50;
       this.camX += (targetX - this.camX) * damp * 0.6;
       this.camY += (targetY - this.camY) * damp * 0.6;
       this.camZ += (targetZ - this.camZ) * damp * 0.6;
-      this.lookX += (targetX + 3.8 - this.lookX) * damp * 0.6;
-      this.lookY += (6.2 - this.lookY) * damp * 0.6;
+      this.lookX += (targetX + 4.5 - this.lookX) * damp * 0.6;
+      this.lookY += (this.currentMap.ceilingY * 0.44 - this.lookY) * damp * 0.6;
     } else {
       const me = this.getMyPlayer();
       const zoom = this.getActiveZoomLevel();
-      const targetFov =
-        zoom <= 1
-          ? 48
-          : zoom <= 2
-            ? 36
-            : zoom <= 4
-              ? 27
-              : zoom <= 12
-                ? 18
-                : zoom <= 25
-                  ? 12
-                  : zoom <= 40
-                    ? 8.5
-                    : 6.5;
+      // True Mini Militia wide-map Zoom: higher zoom PULLS THE CAMERA BACK to show MUCH more of the 400m maze!
+      const targetFov = zoom <= 1 ? 48 : zoom <= 4 ? 50 : zoom <= 8 ? 52 : 54;
       if (Math.abs(this.currentFov - targetFov) > 0.05) {
-        this.currentFov += (targetFov - this.currentFov) * Math.min(1, 9 * dt);
+        this.currentFov += (targetFov - this.currentFov) * Math.min(1, 8 * dt);
         this.camera.fov = this.currentFov;
         this.camera.updateProjectionMatrix();
       }
 
       if (me) {
         const rp = this.renderPos.get(me.id) ?? { x: me.x, y: me.y };
-        const leadDist = zoom > 1 ? Math.min(58, Math.sqrt(zoom) * 7.8) : 2.3;
+        const zoomCamZ =
+          zoom <= 1
+            ? 20.5
+            : zoom <= 1.6
+              ? 28
+              : zoom <= 2.2
+                ? 35
+                : zoom <= 3
+                  ? 44
+                  : zoom <= 4
+                    ? 54
+                    : zoom <= 6
+                      ? 66
+                      : zoom <= 8
+                        ? 78
+                        : zoom <= 20
+                          ? 92
+                          : zoom <= 40
+                            ? 104
+                            : 112;
+        const leadDist = zoom > 1 ? Math.min(36, Math.sqrt(zoom) * 5.2) : 2.0;
         const leadX = Math.cos(me.aimAngle) * leadDist;
-        const leadY = Math.sin(me.aimAngle) * (zoom > 1 ? leadDist * 0.42 : 1.35);
+        const leadY = Math.sin(me.aimAngle) * (zoom > 1 ? leadDist * 0.25 : 1.25);
         const speedZoom = zoom > 1 ? 0 : Math.min(3.5, Math.hypot(me.vx, me.vy) * 0.16);
-        const clampMargin = zoom > 1 ? 2 : 8;
-        const targetX = Math.max(-this.currentMap.width + clampMargin, Math.min(this.currentMap.width - clampMargin, rp.x + leadX));
-        const targetY = Math.max(4.0, Math.min(this.currentMap.ceilingY - 3.5, rp.y + 2.0 + leadY));
         const aspect = this.camera.aspect || 1.6;
-        const portraitBoost = aspect < 1 ? Math.min(12, (1 - aspect) * 18) : 0;
-        const targetZ = (zoom > 1 ? 23.0 : 21.5) + speedZoom + portraitBoost;
-        const camDamp = zoom > 1 ? 1 - Math.exp(-7.5 * dt) : damp;
+        const portraitBoost = aspect < 1 ? Math.min(16, (1 - aspect) * 24) : 0;
+        const targetZ = zoomCamZ + speedZoom + portraitBoost;
+        // Dynamically compute visible half-height at targetZ so camera stays framed INSIDE the enclosed maze
+        const halfVisH = Math.tan(((targetFov * Math.PI) / 180) * 0.5) * targetZ;
+        const minY = Math.min(this.currentMap.ceilingY * 0.5, Math.max(6.0, halfVisH - 1.5));
+        const maxY = Math.max(this.currentMap.ceilingY * 0.5, this.currentMap.ceilingY - halfVisH + 1.5);
+        const centerBlend = zoom <= 1 ? 0 : Math.min(0.85, (zoom - 1) / 12);
+        const rawY = rp.y + 2.2 + leadY;
+        const blendedY = rawY * (1 - centerBlend) + (this.currentMap.ceilingY * 0.5) * centerBlend;
+        const halfVisW = halfVisH * aspect;
+        const clampMarginX = Math.min(this.currentMap.width * 0.6, Math.max(10, halfVisW * 0.72));
+        const targetX = Math.max(
+          -this.currentMap.width + clampMarginX,
+          Math.min(this.currentMap.width - clampMarginX, rp.x + leadX)
+        );
+        const targetY = Math.max(minY, Math.min(maxY, blendedY));
+        const camDamp = zoom > 1 ? 1 - Math.exp(-6.5 * dt) : damp;
         this.camX += (targetX - this.camX) * camDamp;
         this.camY += (targetY - this.camY) * camDamp;
         this.camZ += (targetZ - this.camZ) * camDamp;
         this.lookX += (targetX - this.lookX) * camDamp;
-        this.lookY += (targetY - 0.5 - this.lookY) * camDamp;
+        this.lookY += (targetY - 0.3 - this.lookY) * camDamp;
       }
     }
 
@@ -1420,10 +1441,10 @@ export class GameEngine {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
 
-    // Project floating labels ONLY for players currently in line-of-sight
+    // Project floating nameplates cleanly (nearby enemies only when zoomed far out so wide map stays tidy)
     const labels: ProjectedLabel[] = [];
-    const radarBlips: RadarBlip[] = [];
-    let hiddenEnemyCount = 0;
+    const radarBlips: RadarBlip[] = []; // Minimap shows ONLY player's own position as requested!
+    const hiddenEnemyCount = 0;
     let scopeLocked = false;
     const zoomLevel = this.getActiveZoomLevel();
     const myX = me?.x ?? 0;
@@ -1433,47 +1454,19 @@ export class GameEngine {
     if (this.phase === 'playing') {
       const aimCos = Math.cos(myAim);
       const aimSin = Math.sin(myAim);
+      const maxLabelDist = zoomLevel > 4 ? 75 : 38;
       for (const p of this.world.players) {
         if (!p.alive) continue;
         const isMe = p.id === this.myId;
         const rp = this.renderPos.get(p.id) ?? { x: p.x, y: p.y };
-        const vis = isMe
-          ? { visible: true, alpha: 1, reason: 'self' }
-          : (this.visibilityMap.get(p.id) ?? { visible: false, alpha: 0, reason: 'far' });
+        const dist = Math.hypot(rp.x - myX, rp.y - myY);
 
-        if (!isMe && !vis.visible) {
-          hiddenEnemyCount += 1;
-          if (vis.reason === 'muzzle') {
-            radarBlips.push({
-              id: p.id,
-              x: rp.x,
-              y: rp.y,
-              kind: 'muzzle',
-              color: '#ff6b35',
-            });
-          }
-          continue;
+        if (!isMe && zoomLevel > 1 && dist > 0.5) {
+          const dot = ((rp.x - myX) * aimCos + (rp.y + 0.9 - (myY + 1.0)) * aimSin) / dist;
+          if (dot >= 0.992) scopeLocked = true;
         }
 
-        if (!isMe) {
-          radarBlips.push({
-            id: p.id,
-            x: rp.x,
-            y: rp.y,
-            kind: 'enemy',
-            color: PLAYER_PALETTES[p.paletteIndex % PLAYER_PALETTES.length].hex,
-          });
-          // Scope target lock check: is visible enemy aligned with our crosshair ray?
-          if (zoomLevel > 1) {
-            const dx = rp.x - myX;
-            const dy = rp.y + 0.9 - (myY + 1.0);
-            const dist = Math.hypot(dx, dy);
-            if (dist > 0.5) {
-              const dot = (dx * aimCos + dy * aimSin) / dist;
-              if (dot >= 0.992) scopeLocked = true;
-            }
-          }
-        }
+        if (!isMe && dist > maxLabelDist) continue;
 
         _vec3.set(rp.x, rp.y + 2.25, 0);
         _vec3.project(this.camera);
@@ -1501,18 +1494,17 @@ export class GameEngine {
     const wDef = WEAPONS[wId];
     const rangeRay =
       this.phase === 'playing' && me
-        ? raycastSolidDistance(myX, myY + 1.0, myAim, 130, this.currentMap)
+        ? raycastSolidDistance(myX, myY + 1.0, myAim, 160, this.currentMap)
         : { dist: 0, hitX: 0, hitY: 0, hitSolid: false };
 
-    const radarRangeX = zoomLevel > 1 ? Math.min(82, 34 + Math.sqrt(zoomLevel) * 6.5) : 38;
-    const radarRangeY = 26;
-    const radarWalls = this.currentMap.platforms
-      .filter(
-        (pl) =>
-          Math.abs(pl.x - myX) <= radarRangeX + pl.w * 0.6 &&
-          Math.abs(pl.y - myY) <= radarRangeY + pl.h * 0.6
-      )
-      .map((pl) => ({ x: pl.x, y: pl.y, w: pl.w, h: pl.h }));
+    const radarRangeX = zoomLevel > 1 ? Math.min(140, 48 + Math.sqrt(zoomLevel) * 14) : 48;
+    const radarRangeY = zoomLevel > 1 ? Math.min(40, 22 + Math.sqrt(zoomLevel) * 3) : 24;
+    const allWalls = this.currentMap.platforms.map((pl) => ({ x: pl.x, y: pl.y, w: pl.w, h: pl.h }));
+    const radarWalls = allWalls.filter(
+      (pl) =>
+        Math.abs(pl.x - myX) <= radarRangeX + pl.w * 0.6 &&
+        Math.abs(pl.y - myY) <= radarRangeY + pl.h * 0.6
+    );
     const radarPickups = this.world.pickups
       .filter(
         (pk) =>
@@ -1556,6 +1548,7 @@ export class GameEngine {
         rangeY: radarRangeY,
         zoomLevel,
         walls: radarWalls,
+        allWalls,
         blips: radarBlips,
         pickups: radarPickups,
       },

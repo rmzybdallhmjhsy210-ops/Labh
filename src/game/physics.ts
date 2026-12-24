@@ -24,10 +24,12 @@ export function nextEntityId(prefix: string): string {
 
 export function createDefaultAmmo(): Record<WeaponId, number> {
   return {
+    smg: WEAPONS.smg.magSize,
     rifle: WEAPONS.rifle.magSize,
     shotgun: WEAPONS.shotgun.magSize,
     sniper: WEAPONS.sniper.magSize,
     rocket: WEAPONS.rocket.magSize,
+    grenade_launcher: WEAPONS.grenade_launcher.magSize,
     minigun: WEAPONS.minigun.magSize,
     railgun: WEAPONS.railgun.magSize,
     plasma: WEAPONS.plasma.magSize,
@@ -469,17 +471,18 @@ export function computeBotInput(
   const dist = Math.hypot(dx, dy);
   const clearSight = hasLineOfSight(bx, by, tx, ty, map);
 
-  // Pick preferred weapon by archetype & range across 8 weapons
+  // Pick preferred weapon by archetype & range across all 10 weapons
   if (archetype === 'sniper') {
     if (dist > 14) input.weaponId = bot.paletteIndex % 2 === 0 ? 'sniper' : 'railgun';
     else input.weaponId = 'rifle';
   } else if (archetype === 'flanker') {
-    if (dist > 13 && Math.random() < 0.06) input.weaponId = 'rocket';
+    if (dist > 12 && Math.random() < 0.08) input.weaponId = 'rocket';
+    else if (dist > 9 && Math.random() < 0.06) input.weaponId = 'grenade_launcher';
     else if (dist < 6.5) input.weaponId = bot.paletteIndex % 2 === 0 ? 'flamethrower' : 'shotgun';
-    else input.weaponId = 'plasma';
+    else input.weaponId = bot.paletteIndex % 2 === 0 ? 'smg' : 'plasma';
   } else {
     if (dist < 7.0) input.weaponId = 'shotgun';
-    else if (dist < 16) input.weaponId = 'minigun';
+    else if (dist < 14) input.weaponId = bot.paletteIndex % 2 === 0 ? 'minigun' : 'smg';
     else input.weaponId = 'rifle';
   }
 
@@ -817,6 +820,7 @@ export function stepWorld(
             color: wDef.accentHex,
             piercing: wDef.piercing,
             hitIds: wDef.piercing ? [] : undefined,
+            bounces: wDef.bounces,
           };
           world.projectiles.push(proj);
         }
@@ -830,10 +834,25 @@ export function stepWorld(
           angle: p.aimAngle,
         });
 
-        // Recoil impulse (tuned lighter for smooth aerial shooting control)
-        if (wDef.id === 'rocket' || wDef.id === 'shotgun' || wDef.id === 'sniper' || wDef.id === 'railgun') {
-          const airScale = p.grounded ? 0.75 : 1.05;
-          const force = wDef.id === 'rocket' ? 2.2 : wDef.id === 'railgun' ? 2.0 : wDef.id === 'shotgun' ? 1.5 : 0.9;
+        // Recoil impulse (tuned heavier for Bazooka / Railgun / Shotgun, crisp for SMG)
+        if (
+          wDef.id === 'rocket' ||
+          wDef.id === 'grenade_launcher' ||
+          wDef.id === 'shotgun' ||
+          wDef.id === 'sniper' ||
+          wDef.id === 'railgun'
+        ) {
+          const airScale = p.grounded ? 0.78 : 1.08;
+          const force =
+            wDef.id === 'rocket'
+              ? 3.4
+              : wDef.id === 'railgun'
+                ? 2.2
+                : wDef.id === 'grenade_launcher'
+                  ? 1.9
+                  : wDef.id === 'shotgun'
+                    ? 1.8
+                    : 1.0;
           p.vx -= Math.cos(p.aimAngle) * force * airScale;
           if (!p.grounded) {
             p.vy -= Math.sin(p.aimAngle) * force * 0.35;
@@ -918,15 +937,23 @@ export function stepWorld(
   const aliveProjs: ProjectileState[] = [];
   for (const pr of world.projectiles) {
     pr.life += dt;
-    if (pr.life >= pr.maxLife) continue;
+    if (pr.life >= pr.maxLife) {
+      if (pr.weaponId === 'grenade_launcher' && pr.blastRadius > 0) {
+        triggerExplosion(world, pr.x, pr.y, pr.blastRadius, pr.damage, pr.ownerId, pr.weaponId, pr.knockback);
+      }
+      continue;
+    }
     pr.prevX = pr.x;
     pr.prevY = pr.y;
     if (pr.weaponId === 'rocket') {
-      // Smooth rocket motor acceleration + gentle gravity sag early in flight
+      // Heavy bazooka rocket motor acceleration
       const speed = Math.hypot(pr.vx, pr.vy) || 1;
-      const targetSpeed = Math.min(36, speed + 16 * dt);
+      const targetSpeed = Math.min(38, speed + 18 * dt);
       pr.vx = (pr.vx / speed) * targetSpeed;
-      pr.vy = (pr.vy / speed) * targetSpeed - GAME_CONSTANTS.GRAVITY * 0.08 * dt;
+      pr.vy = (pr.vy / speed) * targetSpeed - GAME_CONSTANTS.GRAVITY * 0.05 * dt;
+    } else if (pr.weaponId === 'grenade_launcher') {
+      // Arcing mortar shell affected by gravity
+      pr.vy -= GAME_CONSTANTS.GRAVITY * 0.9 * dt;
     } else if (pr.weaponId === 'flamethrower') {
       // Flames expand & gently rise as they lose forward momentum
       pr.vx *= Math.max(0, 1 - 2.4 * dt);
@@ -939,14 +966,41 @@ export function stepWorld(
 
     // World bounds
     if (pr.x < -map.width - 1 || pr.x > map.width + 1 || pr.y < map.floorY || pr.y > map.ceilingY + 2) {
-      hit = true;
+      if (pr.weaponId === 'grenade_launcher' && pr.bounces && pr.bounces > 0) {
+        pr.bounces -= 1;
+        if (pr.y < map.floorY) {
+          pr.y = map.floorY + 0.15;
+          pr.vy = Math.abs(pr.vy) * 0.62;
+          pr.vx *= 0.85;
+        } else {
+          pr.vx = -pr.vx * 0.65;
+        }
+        world.events.push({ type: 'bounce', x: pr.x, y: pr.y });
+      } else {
+        hit = true;
+      }
     }
 
-    // Platform hit
+    // Platform hit (grenade launcher bounces off walls/floors!)
     if (!hit) {
       for (const plat of map.platforms) {
         if (segmentIntersectsRect(pr.prevX, pr.prevY, pr.x, pr.y, plat)) {
-          hit = true;
+          if (pr.weaponId === 'grenade_launcher' && pr.bounces && pr.bounces > 0) {
+            pr.bounces -= 1;
+            const dx = Math.abs(pr.prevX - plat.x) - plat.w * 0.5;
+            const dy = Math.abs(pr.prevY - plat.y) - plat.h * 0.5;
+            if (dx > dy) {
+              pr.vx = -pr.vx * 0.68;
+            } else {
+              pr.vy = -pr.vy * 0.62;
+              pr.vx *= 0.86;
+            }
+            pr.x = pr.prevX + pr.vx * dt * 0.5;
+            pr.y = pr.prevY + pr.vy * dt * 0.5;
+            world.events.push({ type: 'bounce', x: pr.x, y: pr.y });
+          } else {
+            hit = true;
+          }
           break;
         }
       }

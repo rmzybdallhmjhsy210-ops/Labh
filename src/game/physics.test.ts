@@ -37,12 +37,17 @@ test('player lands cleanly on floor and platform top', () => {
   assert.equal(p.grounded, true);
   assert.equal(p.vy, 0);
 
-  // Land on central command bunker roof (y = 6.2, h = 1.2 => top = 6.8)
-  p.x = 0;
-  p.y = 6.65;
+  // Land cleanly on an interior solid deck/platform inside the maze
+  const deck = map.platforms.find(
+    (pl) => pl.material !== 'steel' && pl.w >= 6 && pl.h <= 2.2 && pl.y > 3 && pl.y < map.ceilingY - 4,
+  );
+  assert.ok(deck, 'maze should contain at least one solid interior platform deck');
+  const deckTop = deck.y + deck.h * 0.5;
+  p.x = deck.x;
+  p.y = deckTop - 0.15;
   p.vy = -3;
   resolvePlayerCollisions(p, map);
-  assert.equal(p.y, 6.8);
+  assert.ok(Math.abs(p.y - deckTop) < 0.001, `expected landing on ${deckTop}, got ${p.y}`);
   assert.equal(p.grounded, true);
 });
 
@@ -220,7 +225,7 @@ test('player spawns with 450 HP armor, 220 jetpack fuel, infinite ammo & grenade
   assert.equal(hero.hp, 450);
   assert.equal(hero.fuel, 220);
   assert.equal(hero.grenades, GAME_CONSTANTS.MAX_GRENADES);
-  assert.equal(Object.keys(hero.ammo).length, 8);
+  assert.equal(Object.keys(hero.ammo).length, 10);
 
   // Survives heavy burst damage (210 damage) with plenty of health remaining
   for (let i = 0; i < 15; i++) {
@@ -262,15 +267,19 @@ test('railgun pierces through aligned enemies without stopping on the first targ
   const shooter = createPlayer('s', 'رامي', 0, map);
   const targetA = createPlayer('t1', 'هدف ١', 1, map);
   const targetB = createPlayer('t2', 'هدف ٢', 2, map);
-  shooter.x = -8;
-  shooter.y = 7.2;
+  // Room 0 on floor 0 has pattern 0 (open floor center beneath elevated catwalk, crates at ±8.2)
+  const roomCount = Math.floor((map.width * 2) / 32);
+  const roomW = (map.width * 2) / roomCount;
+  const cx = -map.width + roomW * 0.5;
+  shooter.x = cx - 5;
+  shooter.y = 0;
   shooter.weaponId = 'railgun';
   shooter.invulnTimer = 0;
-  targetA.x = -2;
-  targetA.y = 7.2;
+  targetA.x = cx;
+  targetA.y = 0;
   targetA.invulnTimer = 0;
-  targetB.x = 3;
-  targetB.y = 7.2;
+  targetB.x = cx + 5;
+  targetB.y = 0;
   targetB.invulnTimer = 0;
   world.players.push(shooter, targetA, targetB);
 
@@ -282,4 +291,51 @@ test('railgun pierces through aligned enemies without stopping on the first targ
   for (let i = 0; i < 12; i++) stepWorld(world, inputs, 0.033);
   assert.ok(targetA.hp < GAME_CONSTANTS.MAX_HP, 'first target should take railgun damage');
   assert.ok(targetB.hp < GAME_CONSTANTS.MAX_HP, 'second aligned target should also be pierced by railgun');
+});
+
+test('all four enclosed maze maps exceed 380m width with perimeter roofs and blast walls', () => {
+  const mapIds = ['canyon_outpost', 'steel_bridge', 'snow_citadel', 'volcano_foundry'] as const;
+  for (const id of mapIds) {
+    const m = getMap(id);
+    assert.ok(m.width * 2 >= 380, `${id} should be at least 380m wide`);
+    assert.ok(m.platforms.some((pl) => pl.id === `${id}_roof`), `${id} must have an armored roof`);
+    assert.ok(m.platforms.some((pl) => pl.id === `${id}_wall_l`), `${id} must have a left blast wall`);
+    assert.ok(m.platforms.some((pl) => pl.id === `${id}_wall_r`), `${id} must have a right blast wall`);
+  }
+});
+
+test('weapons contrast sharply (fast SMG vs slow heavy Bazooka) and grenade launcher bounces', async () => {
+  const { WEAPONS } = await import('./types.ts');
+  assert.ok(
+    WEAPONS.smg.fireRate > WEAPONS.rocket.fireRate * 15,
+    'SMG should fire dramatically faster than heavy bazooka',
+  );
+  assert.ok(WEAPONS.rocket.damage >= 200, 'Bazooka rocket should deal massive damage');
+  assert.ok(WEAPONS.rocket.blastRadius >= 6, 'Bazooka rocket should have wide splash blast radius');
+
+  const map = getMap('canyon_outpost');
+  const world = createWorld('canyon_outpost', 15);
+  const shooter = createPlayer('gl', 'قاذف', 0, map);
+  shooter.x = -map.width + 18;
+  shooter.y = 0;
+  shooter.weaponId = 'grenade_launcher';
+  shooter.invulnTimer = 0;
+  world.players.push(shooter);
+
+  const fireOnce = new Map<string, PlayerInput>([
+    ['gl', { ...neutralInput(), fire: true, aimAngle: -0.55 }],
+  ]);
+  stepWorld(world, fireOnce, 0.04);
+  assert.ok(world.projectiles.some((pr) => pr.weaponId === 'grenade_launcher'), 'should spawn grenade launcher shell');
+
+  let bounced = false;
+  const idle = new Map<string, PlayerInput>([['gl', neutralInput()]]);
+  for (let i = 0; i < 60; i++) {
+    stepWorld(world, idle, 0.033);
+    if (world.events.some((e) => e.type === 'bounce')) {
+      bounced = true;
+      break;
+    }
+  }
+  assert.equal(bounced, true, 'grenade launcher shell should bounce off the maze floor or wall');
 });

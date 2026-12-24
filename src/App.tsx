@@ -24,7 +24,7 @@ const INITIAL_HUD: HudSnapshot = {
   phase: 'title',
   mode: 'solo',
   mapId: 'canyon_outpost',
-  mapNameAr: 'قاعدة الوادي',
+  mapNameAr: 'متاهة سراديب الوادي',
   timeRemaining: 300,
   targetKills: 15,
   myId: 'local_player',
@@ -39,7 +39,7 @@ const INITIAL_HUD: HudSnapshot = {
   weaponId: 'rifle',
   zoomLevel: 1,
   scopeStyle: 'reddot',
-  scopeLabelAr: 'منظار سريع',
+  scopeLabelAr: 'كشف متوسط',
   opticMode: 'normal',
   rangeMeters: 0,
   scopeLocked: false,
@@ -48,12 +48,13 @@ const INITIAL_HUD: HudSnapshot = {
     myX: 0,
     myY: 0,
     aimAngle: 0,
-    mapWidth: 90,
-    ceilingY: 38,
-    rangeX: 38,
-    rangeY: 26,
+    mapWidth: 190,
+    ceilingY: 61,
+    rangeX: 48,
+    rangeY: 24,
     zoomLevel: 1,
     walls: [],
+    allWalls: [],
     blips: [],
     pickups: [],
   },
@@ -267,7 +268,7 @@ export default function App() {
     // Support ?autostart=1 shortcut to jump straight into active combat
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
-      engine.startSolo('canyon_outpost', playerName || 'القائد', 4, 15, selectedPalette);
+      engine.startSolo('canyon_outpost', playerName || 'القائد', 7, 15, selectedPalette);
       setPhase('playing');
     }
 
@@ -316,7 +317,7 @@ export default function App() {
     blurActive();
     setCurrentRoom(null);
     setPhase('playing');
-    engineRef.current?.startSolo(selectedMap, playerName.trim() || 'القائد', 4, 15, selectedPalette);
+    engineRef.current?.startSolo(selectedMap, playerName.trim() || 'القائد', 7, 15, selectedPalette);
   };
 
   const handleSelectMap = (mapId: MapId) => {
