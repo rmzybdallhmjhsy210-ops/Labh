@@ -40,6 +40,23 @@ const INITIAL_HUD: HudSnapshot = {
   zoomLevel: 1,
   scopeStyle: 'reddot',
   scopeLabelAr: 'منظار سريع',
+  opticMode: 'normal',
+  rangeMeters: 0,
+  scopeLocked: false,
+  hiddenEnemyCount: 0,
+  radar: {
+    myX: 0,
+    myY: 0,
+    aimAngle: 0,
+    mapWidth: 90,
+    ceilingY: 38,
+    rangeX: 38,
+    rangeY: 26,
+    zoomLevel: 1,
+    walls: [],
+    blips: [],
+    pickups: [],
+  },
   ammo: 99,
   magSize: 99,
   reloading: false,
@@ -438,6 +455,7 @@ export default function App() {
           onToggleMute={() => engineRef.current?.toggleMute()}
           onSelectWeapon={(wid) => engineRef.current?.selectWeapon(wid)}
           onCycleZoom={() => engineRef.current?.cycleZoom()}
+          onCycleOpticMode={() => engineRef.current?.cycleOpticMode()}
           onTouchControls={(ctrl) => engineRef.current?.setTouchControls(ctrl)}
           onTouchGrenade={() => engineRef.current?.triggerTouchGrenade()}
           onTouchReload={() => engineRef.current?.triggerTouchReload()}

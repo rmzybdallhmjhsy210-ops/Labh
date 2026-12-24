@@ -470,12 +470,12 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
 
   const th = map.theme;
 
-  // Sky gradient dome tinted to world theme
+  // Painted biome sky gradient dome sized for massive 192m labyrinths
   const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(260, 24, 16),
+    new THREE.SphereGeometry(440, 28, 18),
     new THREE.MeshBasicMaterial({
-      ...(map.id === 'canyon_outpost' ? { map: textures.skyTexture } : {}),
-      color: map.id === 'canyon_outpost' ? 0xffffff : th.skyColor,
+      map: textures.skyTextures[map.id],
+      color: 0xffffff,
       side: THREE.BackSide,
       depthWrite: false,
       fog: false,
@@ -489,10 +489,10 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
     bumpMap: textures.sandBump,
     bumpScale: 0.08,
     color: th.groundTint,
-    roughness: map.id === 'snow_citadel' ? 0.72 : 0.94,
-    metalness: map.id === 'snow_citadel' ? 0.12 : 0.02,
+    roughness: map.id === 'snow_citadel' ? 0.65 : 0.94,
+    metalness: map.id === 'snow_citadel' ? 0.14 : 0.02,
   });
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(420, 260), groundMat);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(580, 340), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = map.floorY;
   ground.receiveShadow = true;
@@ -550,16 +550,33 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
     metalness: 0.05,
   });
   const matIce = new THREE.MeshStandardMaterial({
-    map: textures.concreteMap,
-    color: 0xdff2ff,
-    roughness: 0.22,
-    metalness: 0.18,
+    map: textures.iceMap,
+    color: 0xe6f6ff,
+    roughness: 0.18,
+    metalness: 0.22,
   });
   const matObsidian = new THREE.MeshStandardMaterial({
-    map: textures.sandstoneMap,
-    color: 0x3b2d2b,
-    roughness: 0.55,
-    metalness: 0.28,
+    map: textures.obsidianMap,
+    color: 0xffffff,
+    emissive: 0x3b1206,
+    emissiveIntensity: 0.65,
+    roughness: 0.52,
+    metalness: 0.34,
+  });
+  const matBunkerInterior = new THREE.MeshStandardMaterial({
+    color:
+      map.id === 'snow_citadel'
+        ? 0x284359
+        : map.id === 'volcano_foundry'
+          ? 0x1b100e
+          : map.id === 'steel_bridge'
+            ? 0x1c252d
+            : 0x2b241d,
+    roughness: 0.95,
+    metalness: 0.1,
+  });
+  const accentStripMat = new THREE.MeshBasicMaterial({
+    color: th.accentGlow ?? 0xf5b942,
   });
 
   for (const plat of map.platforms) {
@@ -581,6 +598,39 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
     mesh.receiveShadow = true;
     group.add(mesh);
 
+    // Enclosed 3D bunker interiors: recessed dark back-wall + glowing tactical strip light
+    if (plat.id.endsWith('_roof')) {
+      const interiorH = 5.6;
+      const backWall = new THREE.Mesh(
+        new THREE.BoxGeometry(plat.w - 0.6, interiorH, 0.35),
+        matBunkerInterior
+      );
+      backWall.position.set(plat.x, plat.y - plat.h * 0.5 - interiorH * 0.5, -plat.depth * 0.48);
+      backWall.receiveShadow = true;
+      group.add(backWall);
+
+      const strip = new THREE.Mesh(
+        new THREE.BoxGeometry(Math.min(5.0, plat.w * 0.42), 0.16, 0.3),
+        accentStripMat
+      );
+      strip.position.set(plat.x, plat.y - plat.h * 0.5 - 0.12, -plat.depth * 0.2);
+      group.add(strip);
+
+      // Subtle glowing doorway frame beacons on left & right bunker edges
+      for (const side of [-1, 1]) {
+        const beacon = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.7, 0.24),
+          accentStripMat
+        );
+        beacon.position.set(
+          plat.x + side * (plat.w * 0.5 - 0.12),
+          plat.y - plat.h * 0.5 - 1.5,
+          plat.depth * 0.45
+        );
+        group.add(beacon);
+      }
+    }
+
     // Subtle steel railing struts on catwalks for visual craft
     if (plat.material === 'steel') {
       const railGeo = new THREE.BoxGeometry(plat.w, 0.09, 0.09);
@@ -592,17 +642,32 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
         post.position.set(plat.x + sx, plat.y + plat.h * 0.5 + 0.28, -plat.depth * 0.45);
         group.add(post);
       }
-      // Subtle recessed vertical support struts underneath catwalks into the canyon backdrop
-      const underH = Math.max(0.5, plat.y - plat.h * 0.5 - map.floorY);
+      // Subtle recessed vertical support struts stopping cleanly on underlying decks/bunker roofs
+      const catwalkBottom = plat.y - plat.h * 0.5;
       for (const side of [-1, 1]) {
+        const strutX = plat.x + side * (plat.w * 0.4);
+        let supportTop = map.floorY;
+        for (const other of map.platforms) {
+          if (other.id === plat.id) continue;
+          const oTop = other.y + other.h * 0.5;
+          if (
+            oTop <= catwalkBottom + 0.05 &&
+            oTop > supportTop &&
+            Math.abs(strutX - other.x) <= other.w * 0.5 + 0.14
+          ) {
+            supportTop = oTop;
+          }
+        }
+        const underH = catwalkBottom - supportTop;
+        if (underH <= 0.25) continue;
         const strut = new THREE.Mesh(
-          new THREE.BoxGeometry(0.28, underH, 0.28),
+          new THREE.BoxGeometry(0.22, underH, 0.22),
           matSteel
         );
         strut.position.set(
-          plat.x + side * (plat.w * 0.4),
-          map.floorY + underH * 0.5,
-          -plat.depth * 0.48
+          strutX,
+          supportTop + underH * 0.5,
+          -plat.depth * 0.49
         );
         group.add(strut);
       }
@@ -674,15 +739,17 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
     group.add(ridge);
   }
 
-  // Distant mesas / peaks scaled across larger maps
+  // Distant mesas / peaks scaled across massive 192m maps
   const mesaCoords = [
-    [-68, 12, -52, 42, 24, 20],
-    [-26, 14, -68, 48, 28, 22],
-    [28, 13, -60, 44, 26, 20],
-    [68, 16, -50, 38, 32, 20],
-    [0, 18, -104, 120, 38, 28],
-    [-92, 20, -96, 70, 40, 28],
-    [92, 19, -98, 68, 38, 28],
+    [-130, 16, -64, 52, 34, 24],
+    [-82, 18, -72, 58, 38, 26],
+    [-34, 15, -66, 48, 30, 22],
+    [22, 16, -70, 52, 34, 24],
+    [76, 19, -62, 54, 38, 26],
+    [128, 17, -68, 56, 36, 26],
+    [0, 24, -124, 160, 48, 32],
+    [-150, 26, -110, 90, 52, 30],
+    [150, 25, -112, 88, 50, 30],
   ];
   mesaCoords.forEach(([x, y, z, w, h, d], idx) => {
     const m = new THREE.Mesh(
@@ -706,39 +773,42 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
   // Hero Landmarks unique to each world
   if (map.id === 'canyon_outpost') {
     const tower = buildRadarTower();
-    tower.group.position.set(-5.0, 0, -14);
+    tower.group.position.set(-14.0, 0, -16);
     group.add(tower.group);
     radarDish = tower.dish;
+    const tower2 = buildRadarTower();
+    tower2.group.position.set(52.0, 0, -16);
+    group.add(tower2.group);
   } else if (map.id === 'steel_bridge') {
-    for (const px of [-20, 0, 20]) {
-      const pylon = new THREE.Mesh(new THREE.BoxGeometry(2.0, 30, 2.0), matSteel);
-      pylon.position.set(px, 15, -8.5);
+    for (const px of [-60, -28, 0, 28, 60]) {
+      const pylon = new THREE.Mesh(new THREE.BoxGeometry(2.4, 38, 2.4), matSteel);
+      pylon.position.set(px, 19, -9.5);
       group.add(pylon);
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.9, 9.0), matConcrete);
-      beam.position.set(px, 28.5, -4.5);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.0, 10.0), matConcrete);
+      beam.position.set(px, 36.5, -4.5);
       group.add(beam);
     }
   } else if (map.id === 'snow_citadel') {
     const tower = buildRadarTower();
-    tower.group.position.set(0, 0, -16);
+    tower.group.position.set(0, 0, -18);
     group.add(tower.group);
     radarDish = tower.dish;
-    for (const ix of [-26, 26]) {
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(4.2, 24, 6), matIce);
-      spire.position.set(ix, 12, -16);
+    for (const ix of [-68, -32, 32, 68]) {
+      const spire = new THREE.Mesh(new THREE.ConeGeometry(5.2, 30, 6), matIce);
+      spire.position.set(ix, 15, -18);
       group.add(spire);
     }
   } else if (map.id === 'volcano_foundry') {
-    for (const sx of [-24, 24]) {
-      const stack = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 3.6, 26, 10), matObsidian);
-      stack.position.set(sx, 13, -15);
+    for (const sx of [-68, -32, 32, 68]) {
+      const stack = new THREE.Mesh(new THREE.CylinderGeometry(2.8, 4.4, 36, 10), matObsidian);
+      stack.position.set(sx, 18, -16);
       group.add(stack);
       const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(2.2, 0.35, 8, 12),
+        new THREE.TorusGeometry(2.6, 0.42, 8, 12),
         new THREE.MeshBasicMaterial({ color: 0xff6229 })
       );
       rim.rotation.x = Math.PI / 2;
-      rim.position.set(sx, 26, -15);
+      rim.position.set(sx, 36, -16);
       group.add(rim);
     }
   }
@@ -750,18 +820,18 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
     roughness: map.id === 'snow_citadel' ? 0.55 : 0.92,
     metalness: 0.05,
   });
-  const rockCount = 34;
+  const rockCount = 54;
   const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
   for (let i = 0; i < rockCount; i++) {
     const t = i / rockCount;
-    const x = -80 + t * 160 + Math.sin(i * 4.3) * 5;
-    const z = -9 - (i % 5) * 8.0;
-    const s = 0.95 + ((i * 37) % 100) / 50;
+    const x = -110 + t * 220 + Math.sin(i * 4.3) * 5;
+    const z = -9 - (i % 5) * 9.0;
+    const s = 1.0 + ((i * 37) % 100) / 48;
     dummy.position.set(x, s * 0.45, z);
     dummy.rotation.set(i * 0.5, i * 1.1, 0);
-    dummy.scale.set(s * 1.25, s * 0.72, s);
+    dummy.scale.set(s * 1.3, s * 0.76, s);
     dummy.updateMatrix();
     rocks.setMatrixAt(i, dummy.matrix);
     tint.setHex(th.rockColor).offsetHSL(0, 0, ((i % 4) - 1.5) * 0.04);
@@ -772,16 +842,20 @@ export function buildArenaEnvironment(map: MapDef, textures: ArenaTextures): Are
   rocks.computeBoundingSphere();
   group.add(rocks);
 
-  // Subtle background military tents/hangar silhouettes
-  const tentMat = new THREE.MeshStandardMaterial({ color: 0x6e6a54, roughness: 0.9, metalness: 0.05 });
-  for (const tx of [-20, 22]) {
-    const tent = new THREE.Mesh(new THREE.BoxGeometry(8, 3.8, 5.5), tentMat);
-    tent.position.set(tx, 1.9, -18);
+  // Distant tactical base hangars & illuminated bunker beacons
+  const tentMat = new THREE.MeshStandardMaterial({
+    color: map.id === 'volcano_foundry' ? 0x2e2321 : map.id === 'snow_citadel' ? 0x5c7388 : 0x615d4a,
+    roughness: 0.88,
+    metalness: 0.12,
+  });
+  for (const tx of [-72, -32, 32, 72]) {
+    const tent = new THREE.Mesh(new THREE.BoxGeometry(9.5, 4.4, 6.2), tentMat);
+    tent.position.set(tx, 2.2, -19);
     tent.receiveShadow = true;
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(4.6, 2.2, 4), tentMat);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(5.2, 2.5, 4), tentMat);
     roof.rotation.y = Math.PI / 4;
     roof.scale.set(1.25, 1, 0.9);
-    roof.position.set(tx, 4.9, -18);
+    roof.position.set(tx, 5.6, -19);
     group.add(tent, roof);
   }
 

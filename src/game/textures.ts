@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { MapId } from './types.ts';
 
 export interface ArenaTextures {
   sandMap: THREE.CanvasTexture;
@@ -9,8 +10,10 @@ export interface ArenaTextures {
   concreteBump: THREE.CanvasTexture;
   steelMap: THREE.CanvasTexture;
   crateMap: THREE.CanvasTexture;
+  iceMap: THREE.CanvasTexture;
+  obsidianMap: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
-  skyTexture: THREE.CanvasTexture;
+  skyTextures: Record<MapId, THREE.CanvasTexture>;
   dispose: () => void;
 }
 
@@ -29,6 +32,17 @@ function seededRand(seed: number): () => number {
     s = (s * 16807) % 2147483647;
     return (s - 1) / 2147483646;
   };
+}
+
+function makeSkyGradient(stops: [number, string][]): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(64, 512);
+  const g = ctx.createLinearGradient(0, 0, 0, 512);
+  for (const [pos, col] of stops) g.addColorStop(pos, col);
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 64, 512);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 export function createArenaTextures(maxAnisotropy: number): ArenaTextures {
@@ -71,8 +85,8 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextures {
     sandBCtx.fillStyle = light ? 'rgba(210,210,210,0.35)' : 'rgba(65,65,65,0.35)';
     sandBCtx.fillRect(x, y, 2, 2);
   }
-  const sandMap = finalize(sandC, true, 12, 8);
-  const sandBump = finalize(sandBC, false, 12, 8);
+  const sandMap = finalize(sandC, true, 24, 10);
+  const sandBump = finalize(sandBC, false, 24, 10);
 
   // Stratified sandstone cliff
   const [stC, stCtx] = makeCanvas(256, 256);
@@ -100,10 +114,10 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextures {
   const sandstoneMap = finalize(stC, true, 2, 1);
   const sandstoneBump = finalize(stBC, false, 2, 1);
 
-  // Military bunker concrete panels
+  // Military bunker concrete panels with rivets & warning trim
   const [ccC, ccCtx] = makeCanvas(256, 256);
   const [ccBC, ccBCtx] = makeCanvas(256, 256);
-  ccCtx.fillStyle = '#8b887b';
+  ccCtx.fillStyle = '#7f7d72';
   ccCtx.fillRect(0, 0, 256, 256);
   ccBCtx.fillStyle = '#909090';
   ccBCtx.fillRect(0, 0, 256, 256);
@@ -111,13 +125,12 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextures {
   for (let i = 0; i < 2000; i++) {
     const x = r3() * 256;
     const y = r3() * 256;
-    ccCtx.fillStyle = r3() > 0.5 ? 'rgba(220,214,196,0.08)' : 'rgba(42,40,34,0.1)';
+    ccCtx.fillStyle = r3() > 0.5 ? 'rgba(220,214,196,0.09)' : 'rgba(34,32,28,0.12)';
     ccCtx.fillRect(x, y, 3, 3);
-    ccBCtx.fillStyle = r3() > 0.5 ? 'rgba(180,180,180,0.2)' : 'rgba(90,90,90,0.2)';
+    ccBCtx.fillStyle = r3() > 0.5 ? 'rgba(190,190,190,0.22)' : 'rgba(85,85,85,0.22)';
     ccBCtx.fillRect(x, y, 3, 3);
   }
-  // Panel seam lines & rivets
-  ccCtx.strokeStyle = 'rgba(46,43,36,0.55)';
+  ccCtx.strokeStyle = 'rgba(36,34,29,0.65)';
   ccCtx.lineWidth = 3;
   ccBCtx.strokeStyle = '#303030';
   ccBCtx.lineWidth = 4;
@@ -126,12 +139,16 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextures {
     ccCtx.strokeRect(p + 2, 130, 124, 124);
     ccBCtx.strokeRect(p + 2, 2, 124, 124);
     ccBCtx.strokeRect(p + 2, 130, 124, 124);
+    // Corner rivets
+    for (const [rx, ry] of [[p + 12, 12], [p + 116, 12], [p + 12, 116], [p + 116, 116]]) {
+      ccCtx.fillStyle = '#3f3d36';
+      ccCtx.fillRect(rx - 2, ry - 2, 4, 4);
+    }
   }
-  // Hazard stripe along top edge accent
-  ccCtx.fillStyle = 'rgba(209,158,64,0.5)';
+  ccCtx.fillStyle = 'rgba(218,162,56,0.58)';
   ccCtx.fillRect(0, 0, 256, 10);
   for (let x = -16; x < 272; x += 28) {
-    ccCtx.fillStyle = 'rgba(40,36,28,0.65)';
+    ccCtx.fillStyle = 'rgba(34,30,24,0.72)';
     ccCtx.beginPath();
     ccCtx.moveTo(x, 0);
     ccCtx.lineTo(x + 12, 0);
@@ -145,9 +162,9 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextures {
 
   // Industrial steel grating
   const [smC, smCtx] = makeCanvas(128, 128);
-  smCtx.fillStyle = '#474f54';
+  smCtx.fillStyle = '#3c454b';
   smCtx.fillRect(0, 0, 128, 128);
-  smCtx.strokeStyle = '#68737a';
+  smCtx.strokeStyle = '#6d7a84';
   smCtx.lineWidth = 4;
   for (let i = 0; i < 128; i += 24) {
     smCtx.beginPath();
@@ -157,11 +174,11 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextures {
     smCtx.lineTo(i, 128);
     smCtx.stroke();
   }
-  smCtx.fillStyle = '#d49a3a';
+  smCtx.fillStyle = '#e0a23b';
   smCtx.fillRect(0, 0, 128, 8);
   smCtx.fillRect(0, 120, 128, 8);
   for (let x = 0; x < 128; x += 24) {
-    smCtx.fillStyle = '#262b2e';
+    smCtx.fillStyle = '#212629';
     smCtx.fillRect(x, 0, 10, 8);
     smCtx.fillRect(x + 10, 120, 10, 8);
   }
@@ -190,11 +207,64 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextures {
   crCtx.fillRect(58, 56, 12, 16);
   const crateMap = finalize(crC, true, 1, 1);
 
+  // Glacial Ice crystal texture
+  const [iceC, iceCtx] = makeCanvas(256, 256);
+  iceCtx.fillStyle = '#b4dcf2';
+  iceCtx.fillRect(0, 0, 256, 256);
+  const rIce = seededRand(89);
+  for (let i = 0; i < 48; i++) {
+    iceCtx.fillStyle = rIce() > 0.5 ? 'rgba(238,249,255,0.42)' : 'rgba(110,168,205,0.32)';
+    iceCtx.beginPath();
+    const x = rIce() * 256;
+    const y = rIce() * 256;
+    iceCtx.moveTo(x, y);
+    iceCtx.lineTo(x + 28 + rIce() * 44, y - 10 + rIce() * 24);
+    iceCtx.lineTo(x + 12 + rIce() * 32, y + 22 + rIce() * 38);
+    iceCtx.closePath();
+    iceCtx.fill();
+  }
+  iceCtx.strokeStyle = 'rgba(255,255,255,0.55)';
+  iceCtx.lineWidth = 2;
+  for (let i = 0; i < 18; i++) {
+    iceCtx.beginPath();
+    const sx = rIce() * 256;
+    const sy = rIce() * 256;
+    iceCtx.moveTo(sx, sy);
+    iceCtx.lineTo(sx + (rIce() - 0.5) * 90, sy + (rIce() - 0.5) * 90);
+    iceCtx.stroke();
+  }
+  const iceMap = finalize(iceC, true, 2, 1);
+
+  // Volcanic Obsidian rock with glowing magma cracks
+  const [obC, obCtx] = makeCanvas(256, 256);
+  obCtx.fillStyle = '#2d2221';
+  obCtx.fillRect(0, 0, 256, 256);
+  const rOb = seededRand(137);
+  for (let i = 0; i < 900; i++) {
+    obCtx.fillStyle = rOb() > 0.5 ? 'rgba(72,56,52,0.35)' : 'rgba(20,14,14,0.45)';
+    obCtx.fillRect(rOb() * 256, rOb() * 256, 6 + rOb() * 14, 4 + rOb() * 10);
+  }
+  obCtx.strokeStyle = 'rgba(255,96,34,0.65)';
+  obCtx.lineWidth = 2.5;
+  for (let i = 0; i < 8; i++) {
+    let x = rOb() * 256;
+    let y = rOb() * 256;
+    obCtx.beginPath();
+    obCtx.moveTo(x, y);
+    for (let s = 0; s < 5; s++) {
+      x += (rOb() - 0.5) * 65;
+      y += (rOb() - 0.5) * 45;
+      obCtx.lineTo(x, y);
+    }
+    obCtx.stroke();
+  }
+  const obsidianMap = finalize(obC, true, 2, 1);
+
   // Soft radial contact shadow
   const [shC, shCtx] = makeCanvas(128, 128);
   const shGrad = shCtx.createRadialGradient(64, 64, 6, 64, 64, 62);
-  shGrad.addColorStop(0, 'rgba(18, 13, 8, 0.55)');
-  shGrad.addColorStop(0.55, 'rgba(18, 13, 8, 0.22)');
+  shGrad.addColorStop(0, 'rgba(18, 13, 8, 0.62)');
+  shGrad.addColorStop(0.55, 'rgba(18, 13, 8, 0.25)');
   shGrad.addColorStop(1, 'rgba(18, 13, 8, 0)');
   shCtx.fillStyle = shGrad;
   shCtx.fillRect(0, 0, 128, 128);
@@ -202,20 +272,40 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextures {
   contactShadow.wrapS = THREE.ClampToEdgeWrapping;
   contactShadow.wrapT = THREE.ClampToEdgeWrapping;
 
-  // Golden hour desert sky gradient dome
-  const [skyC, skyCtx] = makeCanvas(64, 512);
-  const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 512);
-  skyGrad.addColorStop(0.0, '#2a5a8c');
-  skyGrad.addColorStop(0.28, '#5587b8');
-  skyGrad.addColorStop(0.52, '#a8c2ce');
-  skyGrad.addColorStop(0.68, '#ead0a8');
-  skyGrad.addColorStop(0.82, '#e2b67c');
-  skyGrad.addColorStop(1.0, '#c2935d');
-  skyCtx.fillStyle = skyGrad;
-  skyCtx.fillRect(0, 0, 64, 512);
-  const skyTexture = new THREE.CanvasTexture(skyC);
-  skyTexture.colorSpace = THREE.SRGBColorSpace;
-  texList.push(skyTexture);
+  // Custom painted sky domes for ALL 4 worlds
+  const skyTextures: Record<MapId, THREE.CanvasTexture> = {
+    canyon_outpost: makeSkyGradient([
+      [0.0, '#1f4978'],
+      [0.28, '#4a7eb0'],
+      [0.52, '#a3becc'],
+      [0.68, '#e8cfa6'],
+      [0.84, '#d9ab72'],
+      [1.0, '#b3824f'],
+    ]),
+    steel_bridge: makeSkyGradient([
+      [0.0, '#1f3347'],
+      [0.32, '#3a5772'],
+      [0.56, '#6f8ea8'],
+      [0.74, '#92abbf'],
+      [1.0, '#4f6070'],
+    ]),
+    snow_citadel: makeSkyGradient([
+      [0.0, '#2a5a85'],
+      [0.3, '#5e96c2'],
+      [0.56, '#a9d0eb'],
+      [0.76, '#d9eefc'],
+      [1.0, '#b0cee3'],
+    ]),
+    volcano_foundry: makeSkyGradient([
+      [0.0, '#140c0c'],
+      [0.32, '#2d1613'],
+      [0.58, '#5c2317'],
+      [0.78, '#963419'],
+      [0.92, '#c84b1e'],
+      [1.0, '#5e1e10'],
+    ]),
+  };
+  Object.values(skyTextures).forEach((t) => texList.push(t));
 
   return {
     sandMap,
@@ -226,8 +316,10 @@ export function createArenaTextures(maxAnisotropy: number): ArenaTextures {
     concreteBump,
     steelMap,
     crateMap,
+    iceMap,
+    obsidianMap,
     contactShadow,
-    skyTexture,
+    skyTextures,
     dispose: () => {
       texList.forEach((t) => t.dispose());
     },

@@ -37,12 +37,12 @@ test('player lands cleanly on floor and platform top', () => {
   assert.equal(p.grounded, true);
   assert.equal(p.vy, 0);
 
-  // Land on central concrete deck (y = 5.5, h = 1.0 => top = 6.0)
+  // Land on central command bunker roof (y = 6.2, h = 1.2 => top = 6.8)
   p.x = 0;
-  p.y = 5.85;
+  p.y = 6.65;
   p.vy = -3;
   resolvePlayerCollisions(p, map);
-  assert.equal(p.y, 6.0);
+  assert.equal(p.y, 6.8);
   assert.equal(p.grounded, true);
 });
 

@@ -24,7 +24,35 @@ import {
   type ArenaBuild,
   type SoldierRig,
 } from './models.ts';
+import {
+  computeVisibility,
+  raycastSolidDistance,
+} from './visibility.ts';
 import { soundEngine } from './audio.ts';
+
+export type OpticMode = 'normal' | 'thermal' | 'night';
+
+export interface RadarBlip {
+  id: string;
+  x: number;
+  y: number;
+  kind: 'enemy' | 'muzzle';
+  color: string;
+}
+
+export interface RadarSnapshot {
+  myX: number;
+  myY: number;
+  aimAngle: number;
+  mapWidth: number;
+  ceilingY: number;
+  rangeX: number;
+  rangeY: number;
+  zoomLevel: number;
+  walls: { x: number; y: number; w: number; h: number }[];
+  blips: RadarBlip[];
+  pickups: { x: number; y: number; kind: string }[];
+}
 
 export interface ProjectedLabel {
   id: string;
@@ -58,6 +86,11 @@ export interface HudSnapshot {
   zoomLevel: number;
   scopeStyle: ScopeStyle;
   scopeLabelAr: string;
+  opticMode: OpticMode;
+  rangeMeters: number;
+  scopeLocked: boolean;
+  hiddenEnemyCount: number;
+  radar: RadarSnapshot;
   ammo: number;
   magSize: number;
   reloading: boolean;
@@ -130,6 +163,7 @@ export class GameEngine {
   private sunLight: THREE.DirectionalLight;
   private hemiLight: THREE.HemisphereLight;
   private rimLight: THREE.DirectionalLight;
+  private playerLight: THREE.PointLight;
 
   private phase: GamePhase = 'title';
   private mode: 'solo' | 'lan' = 'solo';
@@ -144,6 +178,12 @@ export class GameEngine {
   private projectileGeo: THREE.BoxGeometry;
   private grenadeGeo: THREE.SphereGeometry;
   private sniperLaser: THREE.Line;
+
+  // Stealth LOS & radar runtime tracking
+  private lastShotTime = new Map<string, number>();
+  private visibilityMap = new Map<string, { visible: boolean; alpha: number; reason: string }>();
+  private opticMode: OpticMode = 'normal';
+  private ambientTimer = 0;
 
   // Particle ring buffer
   private particles: ParticleSlot[] = [];
@@ -161,7 +201,7 @@ export class GameEngine {
   private shakeTrauma = 0;
   private hitmarker = 0;
   private matchEndNotified = false;
-  private soloSettings = { playerName: 'القائد', botCount: 4, targetKills: 15, paletteIndex: 0 };
+  private soloSettings = { playerName: 'القائد', botCount: 5, targetKills: 15, paletteIndex: 0 };
   private zoomIndex = 0;
   private currentFov = 48;
   private lastWeaponForZoom: WeaponId = 'rifle';
@@ -276,6 +316,11 @@ export class GameEngine {
     this.rimLight.position.set(-22, 14, -20);
     this.scene.add(this.rimLight);
 
+    // Local tactical helmet lamp illuminates dark bunkers & tunnels right around the player
+    this.playerLight = new THREE.PointLight(0xffe9c2, 2.8, 32, 1.35);
+    this.playerLight.position.set(0, 4, 4);
+    this.scene.add(this.playerLight);
+
     this.textures = createArenaTextures(this.renderer.capabilities.getMaxAnisotropy());
     this.projectileGeo = new THREE.BoxGeometry(0.55, 0.12, 0.12);
     this.grenadeGeo = new THREE.SphereGeometry(0.22, 10, 8);
@@ -370,6 +415,9 @@ export class GameEngine {
         if (e.code === 'Digit8') this.pendingWeapon = 'flamethrower';
         if ((e.code === 'KeyZ' || e.code === 'KeyV') && !this.keys.has(e.code)) {
           this.cycleZoom();
+        }
+        if (e.code === 'KeyT' && !this.keys.has(e.code)) {
+          this.cycleOpticMode();
         }
         if (e.code === 'KeyQ' && !this.keys.has(e.code)) {
           const me = this.getMyPlayer();
@@ -547,11 +595,20 @@ export class GameEngine {
     const me = this.getMyPlayer();
     const wDef = WEAPONS[me?.weaponId ?? 'rifle'];
     this.zoomIndex = (this.zoomIndex + 1) % wDef.zoomLevels.length;
+    if (this.zoomIndex === 0) this.opticMode = 'normal';
+    this.pushHud(true);
+  }
+
+  cycleOpticMode(): void {
+    const modes: OpticMode[] = ['normal', 'thermal', 'night'];
+    const idx = modes.indexOf(this.opticMode);
+    this.opticMode = modes[(idx + 1) % modes.length];
     this.pushHud(true);
   }
 
   resetZoom(): void {
     this.zoomIndex = 0;
+    this.opticMode = 'normal';
     this.pushHud(true);
   }
 
@@ -791,9 +848,10 @@ export class GameEngine {
     const me = this.getMyPlayer();
     for (const ev of world.events) {
       if (ev.type === 'shoot') {
+        this.lastShotTime.set(ev.ownerId, this.elapsedClock);
         if (this.phase === 'playing') {
           const dist = me ? Math.hypot(ev.x - me.x, ev.y - me.y) : 10;
-          const vol = Math.max(0.1, 1 - dist / 40);
+          const vol = Math.max(0.08, 1 - dist / 52);
           soundEngine.playShot(ev.weaponId, vol);
         }
         // Muzzle flash burst
@@ -952,6 +1010,46 @@ export class GameEngine {
   private syncVisuals(dt: number): void {
     const seenPlayers = new Set<string>();
     const dampAlpha = 1 - Math.exp(-20 * dt);
+    const localPlayer = this.getMyPlayer();
+    const activeZoom = this.getActiveZoomLevel();
+    this.visibilityMap.clear();
+
+    // Update dynamic tactical helmet lamp right around the player
+    if (localPlayer && this.phase === 'playing') {
+      this.playerLight.position.set(localPlayer.x, localPlayer.y + 2.4, 4.8);
+      if (this.opticMode === 'night') {
+        this.playerLight.color.setHex(0x88ffaa);
+        this.playerLight.intensity = 3.8;
+        this.playerLight.distance = 44;
+      } else if (this.opticMode === 'thermal') {
+        this.playerLight.color.setHex(0x9ec5ff);
+        this.playerLight.intensity = 2.6;
+        this.playerLight.distance = 36;
+      } else {
+        this.playerLight.color.setHex(0xffe9c2);
+        this.playerLight.intensity = 2.8;
+        this.playerLight.distance = 34;
+      }
+    } else {
+      this.playerLight.position.set(this.camX, this.camY, 8);
+      this.playerLight.intensity = 1.6;
+    }
+
+    // Subtle atmospheric biome particles drifting across the active camera frame
+    this.ambientTimer += dt;
+    if (this.ambientTimer >= (this.isSoftwareGl ? 0.25 : 0.08)) {
+      this.ambientTimer = 0;
+      const sx = this.camX + (Math.random() - 0.5) * 44;
+      const sy = this.mapId === 'volcano_foundry' ? 0.4 + Math.random() * 6 : this.camY + 12 + Math.random() * 6;
+      const sz = (Math.random() - 0.5) * 14 - 2;
+      if (this.mapId === 'snow_citadel') {
+        this.spawnParticle(sx, sy, sz, (Math.random() - 0.5) * 1.4 - 0.6, -2.5 - Math.random() * 1.8, 0, 0.14, 3.2, 0xeef8ff, 0, 0);
+      } else if (this.mapId === 'volcano_foundry') {
+        this.spawnParticle(sx, sy, sz, (Math.random() - 0.5) * 1.6, 2.2 + Math.random() * 2.5, 0, 0.13, 2.6, Math.random() > 0.4 ? 0xff7729 : 0xffbe55, 0, 0);
+      } else if (this.mapId === 'canyon_outpost') {
+        this.spawnParticle(sx, this.camY + (Math.random() - 0.5) * 14, sz, 2.4 + Math.random() * 1.6, -0.3 + Math.random() * 0.4, 0, 0.12, 2.8, 0xe5cca0, 0, 0);
+      }
+    }
 
     for (const p of this.world.players) {
       seenPlayers.add(p.id);
@@ -978,9 +1076,18 @@ export class GameEngine {
         rp.y = p.y;
       }
 
-      rig.root.visible = p.alive;
-      rig.shadowDisc.visible = p.alive;
-      if (!p.alive) continue;
+      // True line-of-sight stealth fog-of-war: hide enemies inside bunkers or far in fog!
+      let vis = { visible: true, alpha: 1, reason: 'clear' };
+      if (this.phase === 'playing' && localPlayer && p.id !== this.myId) {
+        const shotAt = this.lastShotTime.get(p.id) ?? -99;
+        vis = computeVisibility(localPlayer, { ...p, x: rp.x, y: rp.y }, this.currentMap, activeZoom, shotAt, this.elapsedClock);
+      }
+      this.visibilityMap.set(p.id, vis);
+
+      const shouldShow = p.alive && vis.visible;
+      rig.root.visible = shouldShow;
+      rig.shadowDisc.visible = shouldShow;
+      if (!shouldShow) continue;
 
       rig.root.position.set(rp.x, rp.y, 0);
 
@@ -1057,13 +1164,17 @@ export class GameEngine {
         }
       }
 
-      // Hit flash white or subtle warm shield emissive pulse during spawn invulnerability
+      // Hit flash white, thermal heat signature highlighting, or spawn shield emissive
       const flash = p.hitFlashTimer > 0;
       const blink = p.invulnTimer > 0 && Math.floor(this.elapsedClock * 10) % 2 === 0;
+      const isThermalEnemy = this.phase === 'playing' && this.opticMode === 'thermal' && p.id !== this.myId;
       rig.hitMats.forEach((m, i) => {
         if (flash) {
           m.color.copy(_flashColor);
           m.emissive.setHex(0x553311);
+        } else if (isThermalEnemy) {
+          m.color.setHex(0xffae33);
+          m.emissive.setHex(0xff4e00);
         } else {
           m.color.copy(rig!.baseColors[i]);
           m.emissive.setHex(blink ? 0x263826 : 0x000000);
@@ -1089,14 +1200,16 @@ export class GameEngine {
       }
     }
 
-    // Sniper / Railgun aim laser for local player
+    // Sniper / Railgun aim laser accurately clipped against solid bunker walls
     const me = this.getMyPlayer();
     if (this.phase === 'playing' && me && me.alive && (me.weaponId === 'sniper' || me.weaponId === 'railgun')) {
       const posAttr = this.sniperLaser.geometry.getAttribute('position') as THREE.BufferAttribute;
       const mx = me.x + Math.cos(me.aimAngle) * 1.1;
       const my = me.y + 1.0 + Math.sin(me.aimAngle) * 1.1;
+      const maxLaser = activeZoom > 1 ? 110 : 54;
+      const ray = raycastSolidDistance(mx, my, me.aimAngle, maxLaser, this.currentMap);
       posAttr.setXYZ(0, mx, my, 0.2);
-      posAttr.setXYZ(1, mx + Math.cos(me.aimAngle) * 48, my + Math.sin(me.aimAngle) * 48, 0.2);
+      posAttr.setXYZ(1, ray.hitX, ray.hitY, 0.2);
       posAttr.needsUpdate = true;
       (this.sniperLaser.material as THREE.LineBasicMaterial).color.setHex(
         me.weaponId === 'railgun' ? 0x4de8ff : 0xff5a4f
@@ -1264,20 +1377,22 @@ export class GameEngine {
 
       if (me) {
         const rp = this.renderPos.get(me.id) ?? { x: me.x, y: me.y };
-        const leadDist = zoom > 1 ? Math.min(34, Math.sqrt(zoom) * 4.4) : 2.1;
+        const leadDist = zoom > 1 ? Math.min(58, Math.sqrt(zoom) * 7.8) : 2.3;
         const leadX = Math.cos(me.aimAngle) * leadDist;
-        const leadY = Math.sin(me.aimAngle) * (zoom > 1 ? leadDist * 0.55 : 1.25);
+        const leadY = Math.sin(me.aimAngle) * (zoom > 1 ? leadDist * 0.42 : 1.35);
         const speedZoom = zoom > 1 ? 0 : Math.min(3.5, Math.hypot(me.vx, me.vy) * 0.16);
-        const targetX = Math.max(-this.currentMap.width + 8, Math.min(this.currentMap.width - 8, rp.x + leadX));
-        const targetY = Math.max(4.5, Math.min(this.currentMap.ceilingY - 4.0, rp.y + 2.0 + leadY));
+        const clampMargin = zoom > 1 ? 2 : 8;
+        const targetX = Math.max(-this.currentMap.width + clampMargin, Math.min(this.currentMap.width - clampMargin, rp.x + leadX));
+        const targetY = Math.max(4.0, Math.min(this.currentMap.ceilingY - 3.5, rp.y + 2.0 + leadY));
         const aspect = this.camera.aspect || 1.6;
         const portraitBoost = aspect < 1 ? Math.min(12, (1 - aspect) * 18) : 0;
-        const targetZ = 21.5 + speedZoom + portraitBoost;
-        this.camX += (targetX - this.camX) * damp;
-        this.camY += (targetY - this.camY) * damp;
-        this.camZ += (targetZ - this.camZ) * damp;
-        this.lookX += (targetX - this.lookX) * damp;
-        this.lookY += (targetY - 0.5 - this.lookY) * damp;
+        const targetZ = (zoom > 1 ? 23.0 : 21.5) + speedZoom + portraitBoost;
+        const camDamp = zoom > 1 ? 1 - Math.exp(-7.5 * dt) : damp;
+        this.camX += (targetX - this.camX) * camDamp;
+        this.camY += (targetY - this.camY) * camDamp;
+        this.camZ += (targetZ - this.camZ) * camDamp;
+        this.lookX += (targetX - this.lookX) * camDamp;
+        this.lookY += (targetY - 0.5 - this.lookY) * camDamp;
       }
     }
 
@@ -1305,12 +1420,61 @@ export class GameEngine {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
 
-    // Project floating player labels safely inside viewport
+    // Project floating labels ONLY for players currently in line-of-sight
     const labels: ProjectedLabel[] = [];
+    const radarBlips: RadarBlip[] = [];
+    let hiddenEnemyCount = 0;
+    let scopeLocked = false;
+    const zoomLevel = this.getActiveZoomLevel();
+    const myX = me?.x ?? 0;
+    const myY = me?.y ?? 0;
+    const myAim = me?.aimAngle ?? 0;
+
     if (this.phase === 'playing') {
+      const aimCos = Math.cos(myAim);
+      const aimSin = Math.sin(myAim);
       for (const p of this.world.players) {
         if (!p.alive) continue;
+        const isMe = p.id === this.myId;
         const rp = this.renderPos.get(p.id) ?? { x: p.x, y: p.y };
+        const vis = isMe
+          ? { visible: true, alpha: 1, reason: 'self' }
+          : (this.visibilityMap.get(p.id) ?? { visible: false, alpha: 0, reason: 'far' });
+
+        if (!isMe && !vis.visible) {
+          hiddenEnemyCount += 1;
+          if (vis.reason === 'muzzle') {
+            radarBlips.push({
+              id: p.id,
+              x: rp.x,
+              y: rp.y,
+              kind: 'muzzle',
+              color: '#ff6b35',
+            });
+          }
+          continue;
+        }
+
+        if (!isMe) {
+          radarBlips.push({
+            id: p.id,
+            x: rp.x,
+            y: rp.y,
+            kind: 'enemy',
+            color: PLAYER_PALETTES[p.paletteIndex % PLAYER_PALETTES.length].hex,
+          });
+          // Scope target lock check: is visible enemy aligned with our crosshair ray?
+          if (zoomLevel > 1) {
+            const dx = rp.x - myX;
+            const dy = rp.y + 0.9 - (myY + 1.0);
+            const dist = Math.hypot(dx, dy);
+            if (dist > 0.5) {
+              const dot = (dx * aimCos + dy * aimSin) / dist;
+              if (dot >= 0.992) scopeLocked = true;
+            }
+          }
+        }
+
         _vec3.set(rp.x, rp.y + 2.25, 0);
         _vec3.project(this.camera);
         if (_vec3.z >= -1 && _vec3.z <= 1) {
@@ -1325,7 +1489,7 @@ export class GameEngine {
               color: PLAYER_PALETTES[p.paletteIndex % PLAYER_PALETTES.length].hex,
               x: sx,
               y: sy,
-              isMe: p.id === this.myId,
+              isMe,
               alive: p.alive,
             });
           }
@@ -1335,7 +1499,28 @@ export class GameEngine {
 
     const wId = me?.weaponId ?? 'rifle';
     const wDef = WEAPONS[wId];
-    const zoomLevel = this.getActiveZoomLevel();
+    const rangeRay =
+      this.phase === 'playing' && me
+        ? raycastSolidDistance(myX, myY + 1.0, myAim, 130, this.currentMap)
+        : { dist: 0, hitX: 0, hitY: 0, hitSolid: false };
+
+    const radarRangeX = zoomLevel > 1 ? Math.min(82, 34 + Math.sqrt(zoomLevel) * 6.5) : 38;
+    const radarRangeY = 26;
+    const radarWalls = this.currentMap.platforms
+      .filter(
+        (pl) =>
+          Math.abs(pl.x - myX) <= radarRangeX + pl.w * 0.6 &&
+          Math.abs(pl.y - myY) <= radarRangeY + pl.h * 0.6
+      )
+      .map((pl) => ({ x: pl.x, y: pl.y, w: pl.w, h: pl.h }));
+    const radarPickups = this.world.pickups
+      .filter(
+        (pk) =>
+          pk.active &&
+          Math.abs(pk.x - myX) <= radarRangeX &&
+          Math.abs(pk.y - myY) <= radarRangeY
+      )
+      .map((pk) => ({ x: pk.x, y: pk.y, kind: pk.kind }));
 
     return {
       phase: this.phase,
@@ -1357,6 +1542,23 @@ export class GameEngine {
       zoomLevel,
       scopeStyle: wDef.scopeStyle,
       scopeLabelAr: wDef.scopeLabelAr,
+      opticMode: this.opticMode,
+      rangeMeters: Math.round(rangeRay.dist),
+      scopeLocked,
+      hiddenEnemyCount,
+      radar: {
+        myX,
+        myY,
+        aimAngle: myAim,
+        mapWidth: this.currentMap.width,
+        ceilingY: this.currentMap.ceilingY,
+        rangeX: radarRangeX,
+        rangeY: radarRangeY,
+        zoomLevel,
+        walls: radarWalls,
+        blips: radarBlips,
+        pickups: radarPickups,
+      },
       ammo: me?.ammo[wId] ?? 0,
       magSize: wDef.magSize,
       reloading: (me?.reloadTimer ?? 0) > 0,
