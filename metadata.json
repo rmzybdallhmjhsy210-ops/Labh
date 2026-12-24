@@ -1,0 +1,6 @@
+{
+  "name": "كوماندو السماء - Sky Commando LAN 3D",
+  "description": "لعبة أكشن وقتال ثلاثية الأبعاد بطابع ميني ميليشيا مع طيران بالنفاثات ولعب جماعي محلي عبر الواي فاي ونقطة الاتصال بدون إنترنت.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

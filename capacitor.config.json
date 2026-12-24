@@ -1,0 +1,14 @@
+{
+  "appId": "com.skycommando.lan3d",
+  "appName": "كوماندو السماء",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#16120c"
+  }
+}
