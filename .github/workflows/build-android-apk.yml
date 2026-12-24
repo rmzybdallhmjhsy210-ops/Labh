@@ -10,19 +10,23 @@ on:
 permissions:
   contents: read
 
+env:
+  CI: true
+
 jobs:
   build-apk:
     name: Build Sky Commando Debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Setup Java 17 (Temurin)
         uses: actions/setup-java@v4
@@ -30,17 +34,55 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Configure preinstalled Android SDK (API 34)
+        run: |
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$SDK_ROOT" ]; then
+            echo "ERROR: Android SDK directory not found at $SDK_ROOT"
+            exit 1
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          # Find the newest preinstalled sdkmanager without downgrading cmdline-tools
+          SDKMANAGER=""
+          if [ -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          fi
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found inside $SDK_ROOT/cmdline-tools"
+            exit 1
+          fi
+
+          echo "Using preinstalled sdkmanager: $SDKMANAGER"
+          SDK_BIN="$(dirname "$SDKMANAGER")"
+          echo "$SDK_BIN" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+
+          # Accept licenses safely (ignore SIGPIPE from yes)
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+          set -o pipefail
+
+          # Ensure API 34 platform & build-tools required by Capacitor 6 are present
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Install project dependencies
         run: npm install --legacy-peer-deps
 
-      - name: Install Capacitor Android toolchain
-        run: npm install --no-save --legacy-peer-deps @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+      - name: Install Capacitor 6 Android toolchain
+        run: npm install --no-save --legacy-peer-deps @capacitor/core@6.2.0 @capacitor/cli@6.2.0 @capacitor/android@6.2.0
 
       - name: Build web assets for Android WebView
         run: npx vite build --base=./
+
+      - name: Verify built web bundle
+        run: |
+          test -f dist/index.html
+          ls -la dist
 
       - name: Add Android native project
         run: |
@@ -48,18 +90,33 @@ jobs:
             npx cap add android
           fi
 
-      - name: Configure Android permissions, cleartext LAN, and landscape mode
+      - name: Configure Android SDK path, LAN permissions, cleartext HTTP, and landscape mode
         run: |
-          python3 - << 'EOF'
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          printf "sdk.dir=%s\n" "$SDK_ROOT" > android/local.properties
+
+          python3 - << 'PYEOF'
+          import re
           from pathlib import Path
+
           manifest_path = Path("android/app/src/main/AndroidManifest.xml")
           xml = manifest_path.read_text(encoding="utf-8")
 
-          if 'usesCleartextTraffic' not in xml:
-              xml = xml.replace('<application', '<application android:usesCleartextTraffic="true"', 1)
+          if 'android:usesCleartextTraffic=' not in xml:
+              xml = re.sub(
+                  r'<application(\s)',
+                  r'<application android:usesCleartextTraffic="true"\1',
+                  xml,
+                  count=1,
+              )
 
-          if 'screenOrientation' not in xml:
-              xml = xml.replace('<activity', '<activity android:screenOrientation="sensorLandscape"', 1)
+          if 'android:screenOrientation=' not in xml:
+              xml = re.sub(
+                  r'<activity(\s)',
+                  r'<activity android:screenOrientation="sensorLandscape"\1',
+                  xml,
+                  count=1,
+              )
 
           perms = [
               "android.permission.INTERNET",
@@ -69,14 +126,15 @@ jobs:
           ]
           inject = ""
           for p in perms:
-              if p not in xml:
+              if f'android:name="{p}"' not in xml:
                   inject += f'    <uses-permission android:name="{p}" />\n'
           if inject:
               xml = xml.replace("</manifest>", inject + "</manifest>", 1)
 
           manifest_path.write_text(xml, encoding="utf-8")
-          print("Updated AndroidManifest.xml successfully.")
-          EOF
+          print("AndroidManifest.xml updated cleanly:")
+          print(xml)
+          PYEOF
 
       - name: Sync Capacitor Android project
         run: npx cap sync android
@@ -85,7 +143,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
